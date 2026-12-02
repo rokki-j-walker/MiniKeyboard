@@ -13,7 +13,7 @@ public sealed class ProjectsList : ListBox
     public ProjectsList()
     {
         DrawMode = DrawMode.OwnerDrawFixed;
-        ItemHeight = 36;
+        ItemHeight = 44; // MK-11: 36 не хватало — вторая строка наезжала на соседний элемент
         BorderStyle = BorderStyle.None;
         BackColor = Color.FromArgb(14, 22, 40); // B.WindowBg (тёмная база; тема обновит)
         ForeColor = Color.FromArgb(230, 237, 247);
@@ -54,8 +54,9 @@ public sealed class ProjectsList : ListBox
 
         if (Items[e.Index] is not ProjectItemVM item) return;
 
-        var nameRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 4, e.Bounds.Width - 16, 17);
-        var tplRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 21, e.Bounds.Width - 16, 13);
+        // MK-11: две строки с запасом внутри ItemHeight=44 (без наезда)
+        var nameRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 5, e.Bounds.Width - 16, 18);
+        var tplRect = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 24, e.Bounds.Width - 16, 15);
 
         TextRenderer.DrawText(g, item.Name, Font, nameRect, ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);

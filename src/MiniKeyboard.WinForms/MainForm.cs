@@ -79,6 +79,9 @@ public partial class MainForm : Form
     private Label _assignInfo = null!;
     private Label _assignAction = null!;
     private FlatButton _btnClearAction = null!;
+    private Panel[] _trigRows = Array.Empty<Panel>();       // MK-12: строки-триггеры ●/↺/↻
+    private Label[] _trigTitles = Array.Empty<Label>();
+    private Label[] _trigActions = Array.Empty<Label>();
     private Label _obsTitle = null!;
     private Label _obsLine = null!;
     private Label _obsVerdict = null!;
@@ -546,6 +549,38 @@ public partial class MainForm : Form
 
     private bool _badgeCompact; // MK-09.6: узкая строка → бейдж без текста
 
+    /// <summary>Клик по строке-триггеру → выбор триггера (MK-12).</summary>
+    private void SelectTriggerRow(int idx)
+    {
+        var trgs = _vm.SelectedTriggers;
+        if (trgs is null || idx < 0 || idx >= trgs.Count) return;
+        _vm.SelectTrigger(trgs[idx]);
+    }
+
+    /// <summary>Обновить панель строк-триггеров: видимость, подписи, подсветка, цвет действия (MK-12).</summary>
+    private void UpdateTriggerRows()
+    {
+        var trgs = _vm.SelectedTriggers;
+        var sel = trgs is null ? null : _vm.SelectedTriggerId;
+        for (int i = 0; i < _trigRows.Length; i++)
+        {
+            bool show = trgs is not null && i < trgs.Count;
+            _trigRows[i].Visible = show;
+            if (!show || trgs is null) continue;
+
+            var trg = trgs[i];
+            _trigTitles[i].Text = LangService.T(trg.Title);
+            _trigActions[i].Text = trg.ActionText;
+            _trigActions[i].ForeColor = trg.IsConfigured
+                ? _themeUi.Get("B.Success") : _themeUi.Get("B.TextSecondary");
+            bool active = trg.TriggerId == sel;
+            _trigRows[i].BackColor = active
+                ? _themeUi.Get("B.Selection") : _themeUi.Get("B.Input");
+            _trigTitles[i].ForeColor = active
+                ? _themeUi.Get("B.Text") : _themeUi.Get("B.TextSecondary");
+        }
+    }
+
     /// <summary>Бейдж «есть изменения»: полный текст, либо «●» при нехватке места (MK-09.6).</summary>
     private void UpdateDirtyBadge(bool compact)
     {
@@ -582,6 +617,50 @@ public partial class MainForm : Form
         _btnClearAction = new FlatButton { Style = FlatButton.Variant.Ghost, Height = 26, Width = 140, Font = Font };
         T(_btnClearAction, "Очистить действие");
         Bind(_btnClearAction, _vm.ClearActionCommand);
+
+        // ---- MK-12: панель строк-триггеров ●/↺/↻: название + назначенное действие ----
+        // (клик = выбор триггера; активная строка подсвечена; действие — зелёным если назначено)
+        _trigRows = new Panel[3];
+        _trigTitles = new Label[3];
+        _trigActions = new Label[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            var row = new Panel
+            {
+                Height = 30,
+                Visible = false,
+                BackColor = _themeUi.Get("B.Input"),
+                BorderStyle = BorderStyle.FixedSingle,
+                Cursor = Cursors.Hand,
+            };
+            var title = new Label
+            {
+                Font = Font,
+                AutoSize = true,
+                ForeColor = _themeUi.Get("B.TextSecondary"),
+                BackColor = Color.Transparent,
+                Location = new Point(8, 6),
+            };
+            var action = new Label
+            {
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                ForeColor = _themeUi.Get("B.TextSecondary"),
+                BackColor = Color.Transparent,
+            };
+            row.Controls.Add(title);
+            row.Controls.Add(action);
+            void SelectRow(object? s, EventArgs e) => SelectTriggerRow(idx);
+            row.Click += SelectRow;
+            title.Click += SelectRow;
+            action.Click += SelectRow;
+            _trigRows[i] = row;
+            _trigTitles[i] = title;
+            _trigActions[i] = action;
+            assignCard.Controls.Add(row);
+        }
 
         // сверка с устройством
         var obsCard = new Panel { BackColor = _themeUi.Get("B.Input"), BorderStyle = BorderStyle.FixedSingle };
@@ -868,6 +947,15 @@ public partial class MainForm : Form
             {
                 if (ReferenceEquals(c, _assignTitle)) { c.Location = new Point(cx, cy); cy += c.Height + 4; }
                 else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
+                else if (Array.IndexOf(_trigRows, c) is int ri && ri >= 0) // MK-12: строки-триггеры
+                {
+                    if (!c.Visible) continue;
+                    c.SetBounds(cx, cy, cw, 30);
+                    int tw = _trigTitles[ri].PreferredSize.Width + 8;
+                    _trigTitles[ri].Location = new Point(8, 6);
+                    _trigActions[ri].SetBounds(tw + 8, 4, Math.Max(40, cw - tw - 24), 22);
+                    cy += 30 + 4;
+                }
                 else if (ReferenceEquals(c, _assignAction)) { c.SetBounds(cx, cy, cw, 38); cy += 44; }
                 else if (ReferenceEquals(c, _btnClearAction)) { c.Location = new Point(cx, cy); cy += c.Height + 8; }
                 else if (c is Panel obs) // сверка: только если есть что показывать
@@ -1204,6 +1292,12 @@ public partial class MainForm : Form
                 _assignAction.Text = _vm.SelectedActionText;
                 _assignAction.ForeColor = _vm.SelectedActionText == "Не назначено — выберите действие"
                     ? _themeUi.Get("B.TextSecondary") : _themeUi.Get("B.Text");
+                UpdateTriggerRows(); // MK-12: действия в строках могли измениться
+                break;
+            case nameof(MainViewModel.SelectedTriggers): // MK-12
+            case nameof(MainViewModel.SelectedTriggerId):
+                UpdateTriggerRows();
+                LayoutRight();
                 break;
             case nameof(MainViewModel.ObservedLine):
                 _obsLine.Text = _vm.ObservedLine;
@@ -1373,6 +1467,7 @@ public partial class MainForm : Form
         UpdatePassport();   // MK-08: «Без шаблона» и пр.
         _dirtyBadge.Text = _vm.DirtyBadgeText;
         SyncCategoryTabs(); // подписи категорий
+        UpdateTriggerRows(); // MK-12: подписи триггеров
         // MK-09.4: после смены языка ширина заголовков изменилась — вернуть AutoSize/ellipsis
         foreach (var lbl in new[] { _lblProjects, _lblPalette, _ppTitle, _hkTitle })
         {

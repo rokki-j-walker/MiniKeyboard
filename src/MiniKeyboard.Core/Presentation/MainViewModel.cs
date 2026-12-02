@@ -59,6 +59,9 @@ public sealed class ProjectItemVM
 {
     public required string Name { get; init; }
     public required string TemplateName { get; init; }
+
+    /// <summary>UIA-имя элемента списка (раньше = имя типа, что ломало доступность/автотесты).</summary>
+    public override string ToString() => Name;
 }
 
 public sealed class PaletteItemVM : ObservableObject
@@ -593,6 +596,15 @@ public sealed class MainViewModel : ObservableObject
         _selectedTrigger = trigger;
         UpdateVisuals();
     }
+
+    /// <summary>
+    /// Триггеры выбранного элемента для панели «НАЗНАЧЕНИЕ» (MK-12):
+    /// 3 строки ●/↺/↻ с назначенными действиями; null — ничего не выбрано.
+    /// </summary>
+    public IReadOnlyList<TriggerItemVM>? SelectedTriggers => _selectedField?.Triggers;
+
+    /// <summary>Id выбранного триггера (подсветка активной строки панели, MK-12).</summary>
+    public string? SelectedTriggerId => _selectedTrigger?.TriggerId;
 
     /// <summary>Ctrl+клик — множественный выбор (для группового удаления).</summary>
     public void ToggleExtraSelection(FieldItemVM item)
@@ -1777,6 +1789,8 @@ public sealed class MainViewModel : ObservableObject
 
         Raise(nameof(SelectedInfoText));
         Raise(nameof(SelectedActionText));
+        Raise(nameof(SelectedTriggers)); // MK-12: панель строк-триггеров
+        Raise(nameof(SelectedTriggerId));
         Raise(nameof(IsLayer1)); Raise(nameof(IsLayer2)); Raise(nameof(IsLayer3));
         Raise(nameof(IsProjectLoaded));
         Raise(nameof(CurrentProjectName));
