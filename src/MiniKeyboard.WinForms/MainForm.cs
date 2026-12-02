@@ -906,7 +906,7 @@ public partial class MainForm : Form
 
         // --- история снапшотов ---
         _historyPanel = new Panel { Visible = false, BackColor = Color.Transparent };
-        _lstHistory = new ListBox { Height = 170, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "WhenText" };
+        _lstHistory = new ListBox { Height = 170, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Display" };
         _btnLoadSnap = new FlatButton { Style = FlatButton.Variant.Default, Height = 30, Width = 110 };
         T(_btnLoadSnap, "Загрузить");
         _btnLoadSnap.Click += (_, _) =>

@@ -118,6 +118,12 @@ public sealed class SnapshotItemVM
 {
     public required string Path { get; init; }
     public required string WhenText { get; init; }
+
+    /// <summary>Метаданные: устройство и хэш (MK-18); пусто — не показывать.</summary>
+    public string MetaText { get; init; } = "";
+
+    /// <summary>Строка для списка истории: дата [+ устройство + хэш].</summary>
+    public string Display => MetaText.Length > 0 ? $"{WhenText}  ·  {MetaText}" : WhenText;
 }
 
 public enum OverlayKind { None, Create, Delete, Close, FlashConfirm, History }
@@ -1442,7 +1448,16 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null) return;
         _snapshotItems.Clear();
         foreach (var s in Storage.ListSnapshots(_current.Name))
-            _snapshotItems.Add(new SnapshotItemVM { Path = s.Path, WhenText = s.When.ToString("dd.MM.yyyy HH:mm:ss") });
+        {
+            // MK-18: дата + устройство + хэш содержимого
+            string meta = string.Join(" · ", new[] { s.Device, s.Hash }.Where(x => x.Length > 0));
+            _snapshotItems.Add(new SnapshotItemVM
+            {
+                Path = s.Path,
+                WhenText = s.When.ToString("dd.MM.yyyy HH:mm:ss"),
+                MetaText = meta,
+            });
+        }
         Overlay = OverlayKind.History;
     }
 

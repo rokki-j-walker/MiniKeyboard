@@ -303,19 +303,32 @@ public static class Storage
 
     // ---------- Снапшоты заливок (история прошитых конфигураций) ----------
 
-    public sealed record SnapshotInfo(string Path, DateTime When);
+    public sealed record SnapshotInfo(string Path, DateTime When, string Device = "", string Hash = "");
 
     public static SnapshotInfo SaveFlashSnapshot(Project project)
     {
         var when = DateTime.Now;
         var file = FileStem(project.Name) + $"__{when:yyyyMMdd_HHmmss}.json";
         var path = Path.Combine(SnapshotsDir, file);
+        string json;
         lock (IoLock)
         {
-            File.WriteAllText(path, SerializeProject(project));
+            json = SerializeProject(project);
+            File.WriteAllText(path, json);
         }
+        // MK-18: метаданные — устройство (из привязки) и хэш содержимого
+        string device = $"{project.Binding.Vid}:{project.Binding.Pid}" +
+            (string.IsNullOrWhiteSpace(project.Binding.Serial) ? "" : $" · {project.Binding.Serial}");
         Log($"Снапшот заливки «{project.Name}» → {file}");
-        return new SnapshotInfo(path, when);
+        return new SnapshotInfo(path, when, device, ShortHash(json));
+    }
+
+    /// <summary>Короткий стабильный SHA-1 (8 hex) от содержимого снапшота (MK-18).</summary>
+    private static string ShortHash(string json)
+    {
+        var bytes = System.Security.Cryptography.SHA1.HashData(
+            System.Text.Encoding.UTF8.GetBytes(json));
+        return Convert.ToHexString(bytes)[..8].ToLowerInvariant();
     }
 
     public static List<SnapshotInfo> ListSnapshots(string projectName)
@@ -332,7 +345,19 @@ public static class Storage
                 foreach (var file in Directory.EnumerateFiles(SnapshotsDir, prefix + "*.json"))
                 {
                     var info = new FileInfo(file);
-                    list.Add(new SnapshotInfo(file, info.LastWriteTime));
+                    // MK-18: метаданные читаются при листинге (файлы маленькие)
+                    string device = "", hash = "";
+                    try
+                    {
+                        var json = File.ReadAllText(file);
+                        hash = ShortHash(json);
+                        var p = JsonSerializer.Deserialize<Project>(json, JsonOpts);
+                        if (p is not null)
+                            device = $"{p.Binding.Vid}:{p.Binding.Pid}" +
+                                (string.IsNullOrWhiteSpace(p.Binding.Serial) ? "" : $" · {p.Binding.Serial}");
+                    }
+                    catch { /* битый снапшот покажем без метаданных */ }
+                    list.Add(new SnapshotInfo(file, info.LastWriteTime, device, hash));
                 }
         }
         return list.OrderByDescending(s => s.When).ToList();
