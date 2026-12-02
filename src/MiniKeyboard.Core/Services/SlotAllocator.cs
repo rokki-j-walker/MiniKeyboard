@@ -7,17 +7,23 @@ namespace MiniKeyboard.Services;
 /// Раньше слот энкодера считался как 13 + encCount*3 по ТЕКУЩЕМУ числу энкодеров:
 /// после удаления энкодера из середины счётчик уменьшался и новый энкодер
 /// получал слоты, уже занятые существующим. Теперь слот ищется по фактической
-/// занятости всех слотов проекта.
+/// занятости всех слотов проекта/шаблона.
 /// </summary>
 public static class SlotAllocator
 {
     /// <summary>Все занятые слоты проекта (кнопки + энкодеры, включая шаблонные).</summary>
     public static HashSet<int> UsedSlots(IEnumerable<ProjectControl> controls)
+        => UsedSlotsCore(controls.SelectMany(c => c.Slots));
+
+    /// <summary>Все занятые слоты шаблона (MK-15).</summary>
+    public static HashSet<int> UsedSlots(IEnumerable<ControlDef> controls)
+        => UsedSlotsCore(controls.SelectMany(c => c.Slots));
+
+    private static HashSet<int> UsedSlotsCore(IEnumerable<int?> slots)
     {
         var used = new HashSet<int>();
-        foreach (var c in controls)
-            foreach (var s in c.Slots)
-                if (s is not null) used.Add(s.Value);
+        foreach (var s in slots)
+            if (s is not null) used.Add(s.Value);
         return used;
     }
 
@@ -26,12 +32,19 @@ public static class SlotAllocator
     /// слота кнопок, вверх по свободным (не задевает слоты энкодеров).
     /// </summary>
     public static int NextButtonSlot(IEnumerable<ProjectControl> controls)
+        => NextButtonSlotCore(controls.Select(c => (c.Kind, c.Slots)));
+
+    /// <summary>Свободный слот для кнопки в шаблоне (MK-15).</summary>
+    public static int NextButtonSlot(IEnumerable<ControlDef> controls)
+        => NextButtonSlotCore(controls.Select(c => (c.Kind, c.Slots)));
+
+    private static int NextButtonSlotCore(IEnumerable<(ControlKind Kind, int?[] Slots)> items)
     {
-        var list = controls as IList<ProjectControl> ?? controls.ToList();
-        var used = UsedSlots(list);
+        var list = items.ToList();
+        var used = UsedSlotsCore(list.SelectMany(i => i.Slots));
         int maxBtn = list
-            .Where(c => c.Kind == ControlKind.Button)
-            .SelectMany(c => c.Slots)
+            .Where(i => i.Kind == ControlKind.Button)
+            .SelectMany(i => i.Slots)
             .Where(s => s is not null)
             .Select(s => s!.Value)
             .DefaultIfEmpty(0)
@@ -43,11 +56,18 @@ public static class SlotAllocator
 
     /// <summary>
     /// Первый свободный блок из трёх слотов 13+3k для энкодера:
-    /// проверяются ВСЕ три слота блока против всех занятых слотов проекта.
+    /// проверяются ВСЕ три слота блока против всех занятых слотов проекта/шаблона.
     /// </summary>
     public static int[] NextEncoderSlots(IEnumerable<ProjectControl> controls)
+        => NextEncoderSlotsCore(controls.SelectMany(c => c.Slots));
+
+    /// <summary>Блок слотов энкодера в шаблоне (MK-15).</summary>
+    public static int[] NextEncoderSlots(IEnumerable<ControlDef> controls)
+        => NextEncoderSlotsCore(controls.SelectMany(c => c.Slots));
+
+    private static int[] NextEncoderSlotsCore(IEnumerable<int?> slots)
     {
-        var used = UsedSlots(controls);
+        var used = UsedSlotsCore(slots);
         for (int b = 13; ; b += 3)
             if (!used.Contains(b) && !used.Contains(b + 1) && !used.Contains(b + 2))
                 return new[] { b, b + 1, b + 2 };

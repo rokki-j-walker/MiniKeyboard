@@ -363,6 +363,16 @@ public sealed class MainViewModel : ObservableObject
     public List<DeviceTemplate> NewTemplates
         => _newTemplates ??= new List<DeviceTemplate> { _noTemplate }.Concat(_templates).ToList();
 
+    /// <summary>Перечитать шаблоны после редактора (MK-15): сбросить кэш и обновить список.</summary>
+    public void ReloadTemplates()
+    {
+        _templates.Clear();
+        _templates.AddRange(Storage.LoadTemplates());
+        _newTemplates = null;
+        Raise(nameof(NewTemplates));
+        Raise(nameof(PassportTemplateName));
+    }
+
     private ProjectItemVM? _selectedProjectItem;
 
     public ProjectItemVM? SelectedProjectItem

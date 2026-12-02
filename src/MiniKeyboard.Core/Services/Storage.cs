@@ -392,6 +392,56 @@ public static class Storage
         return byId.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Сохранить/перезаписать пользовательский шаблон (MK-15).</summary>
+    public static void SaveTemplate(DeviceTemplate t)
+    {
+        if (string.IsNullOrWhiteSpace(t.Id)) throw new ArgumentException("Шаблон без Id");
+        lock (IoLock)
+        {
+            var path = Path.Combine(TemplatesDir, FileStem(t.Id) + ".json");
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(t, JsonOpts));
+            if (File.Exists(path)) File.Copy(path, path + ".bak", overwrite: true);
+            File.Move(tmp, path, overwrite: true);
+        }
+        Log($"Шаблон «{t.Name}» сохранён ({t.Controls.Count} элементов)");
+    }
+
+    /// <summary>Удалить пользовательский шаблон (MK-15). Встроенные не удаляются — их Id не в templates/.</summary>
+    public static void DeleteTemplate(string id)
+    {
+        lock (IoLock)
+        {
+            TryDelete(ModernPath(TemplatesDir, id, "json"));
+            var legacy = LegacyPath(TemplatesDir, id, "json");
+            if (File.Exists(legacy)) TryDelete(legacy);
+        }
+        Log($"Шаблон {id} удалён");
+    }
+
+    /// <summary>Пользовательские шаблоны (без встроенных) — для редактора (MK-15).</summary>
+    public static List<DeviceTemplate> LoadUserTemplates()
+    {
+        var list = new List<DeviceTemplate>();
+        lock (IoLock)
+        {
+            foreach (var file in Directory.EnumerateFiles(TemplatesDir, "*.json").ToList())
+            {
+                try
+                {
+                    var t = JsonSerializer.Deserialize<DeviceTemplate>(File.ReadAllText(file), JsonOpts);
+                    if (t is { Id.Length: > 0 }) list.Add(t);
+                }
+                catch (Exception ex)
+                {
+                    Log($"ОШИБКА шаблона {Path.GetFileName(file)}: {ex.Message}");
+                    Quarantine(file);
+                }
+            }
+        }
+        return list;
+    }
+
     // ---------- Лог ----------
 
     private static readonly List<string> RecentLines = new();

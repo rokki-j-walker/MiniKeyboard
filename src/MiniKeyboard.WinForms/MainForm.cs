@@ -843,7 +843,33 @@ public partial class MainForm : Form
         T(lblTpl, "Шаблон устройства (можно без шаблона)");
         _lstTpl = new ListBox { Height = 130, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
         _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
-        _createPanel.Controls.AddRange(new Control[] { lblName, _txtName, lblTpl, _lstTpl });
+        // MK-15: редактор шаблонов устройств
+        var btnTplEditor = new Button
+        {
+            Text = "⚙ Редактор шаблонов",
+            Height = 26,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _themeUi.Get("B.Input"),
+            ForeColor = _themeUi.Get("B.Text"),
+            Font = _fontCaption,
+            Cursor = Cursors.Hand,
+        };
+        btnTplEditor.FlatAppearance.BorderColor = _themeUi.Get("B.Outline");
+        btnTplEditor.Click += (_, _) =>
+        {
+            using var dlg = new TemplateEditorForm();
+            dlg.ShowDialog(this);
+            // шаблоны могли измениться — перечитать в VM нельзя (readonly), пересоздадим список
+            _vm.ReloadTemplates();
+            _syncing = true;
+            try
+            {
+                _lstTpl.DataSource = null;
+                _lstTpl.DataSource = _vm.NewTemplates;
+            }
+            finally { _syncing = false; }
+        };
+        _createPanel.Controls.AddRange(new Control[] { lblName, _txtName, lblTpl, _lstTpl, btnTplEditor });
 
         // --- текстовые оверлеи (удаление/закрытие) ---
         _ovMsg = new Label { Visible = false, Font = Font, ForeColor = _themeUi.Get("B.Text"), BackColor = Color.Transparent, AutoSize = false };
