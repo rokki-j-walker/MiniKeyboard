@@ -170,21 +170,8 @@ public sealed class MainViewModel : ObservableObject
     private string _keyFilter = "";
     private bool _lCtrl, _lShift, _lAlt, _lWin, _rCtrl, _rShift, _rAlt, _rWin;
 
-    // undo/redo (снимки состояния в JSON)
-    private readonly Stack<string> _undo = new();
-    private readonly Stack<string> _redo = new();
-
-    /// <summary>Максимум снимков в истории (MK-07): защита от неограниченного роста.</summary>
-    private const int MaxUndoSteps = 100;
-
-    /// <summary>Ограничить стек истории, отбросив самые старые снимки сверху (MK-07.1).</summary>
-    private static void TrimStack(Stack<string> s)
-    {
-        if (s.Count <= MaxUndoSteps) return;
-        var keep = s.Take(MaxUndoSteps).ToArray(); // Take идёт от верхушки (самые новые)
-        s.Clear();
-        for (int i = keep.Length - 1; i >= 0; i--) s.Push(keep[i]); // восстановить порядок
-    }
+    // undo/redo — в UndoHistory (MK-21: выделено из VM; лимит MK-07)
+    private readonly UndoHistory _history = new();
     private string _lastState = "";
 
     // наблюдатель (сверка «что залито»)
@@ -244,8 +231,8 @@ public sealed class MainViewModel : ObservableObject
         }, _ => _overlay != OverlayKind.None);
         SaveAndFlashCommand = new RelayCommand(_ => PrepareSaveAndFlash(), _ => _current is not null && !_isFlashing);
         ResetCommand = new RelayCommand(_ => Reset(), _ => _current is not null && _isDirty);
-        UndoCommand = new RelayCommand(_ => Undo(), _ => _current is not null && _undo.Count > 0);
-        RedoCommand = new RelayCommand(_ => Redo(), _ => _current is not null && _redo.Count > 0);
+        UndoCommand = new RelayCommand(_ => Undo(), _ => _current is not null && _history.CanUndo);
+        RedoCommand = new RelayCommand(_ => Redo(), _ => _current is not null && _history.CanRedo);
         SetLayerCommand = new RelayCommand(p => SetLayer(int.Parse((string)p!)), _ => _current is not null);
         ClearLayerCommand = new RelayCommand(_ => ClearLayer(), _ => _current is not null);
         SelectCategoryCommand = new RelayCommand(p => Category = (string)p!);
@@ -352,7 +339,7 @@ public sealed class MainViewModel : ObservableObject
                     _storage.SaveSettings();
                 }
             }
-            Raise(nameof(PassportBinding)); // индикация несовпадения привязки (MK-16)
+            RecalcPassport(); // MK-16: индикация несовпадения привязки
         }
     }
 
@@ -364,7 +351,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var d in list) Devices.Add(d);
 
         ApplyDeviceSelection(list); // MK-16: привязка проекта → сохранённый путь → текущий → первый
-        Raise(nameof(PassportBinding)); // привязка могла «найтись» (MK-16)
+        RecalcPassport(); // MK-16: привязка могла «найтись»
 
         StatusLine = list.Count > 0
             ? $"Найдено устройств: {list.Count}"
@@ -410,7 +397,7 @@ public sealed class MainViewModel : ObservableObject
         _templates.AddRange(_storage.LoadTemplates());
         _newTemplates = null;
         Raise(nameof(NewTemplates));
-        Raise(nameof(PassportTemplateName));
+        RecalcPassport(); // MK-21: имена шаблонов могли измениться
     }
 
     private ProjectItemVM? _selectedProjectItem;
@@ -549,8 +536,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedField = null;
         _selectedTrigger = null;
         _extraSelected.Clear();
-        _undo.Clear();
-        _redo.Clear();
+        _history.Clear();
         _lastState = _storage.SerializeProject(project);
         _selectedProjectItem = Projects.FirstOrDefault(
             p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -559,7 +545,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(IsProjectLoaded));
         Raise(nameof(CurrentProjectName));
         ApplyDeviceSelection(); // MK-16: применить привязку проекта (Serial)
-        Raise(nameof(PassportBinding));
+        RecalcPassport(); // MK-21
         StatusLine = draft is not null
             ? $"Проект «{name}» загружен (есть несохранённые изменения)"
             : $"Проект «{name}» загружен";
@@ -614,40 +600,45 @@ public sealed class MainViewModel : ObservableObject
     }
 
     // ---------- Паспорт проекта (левая колонка) ----------
+    // Расчёт — PassportService (MK-21); здесь только кэш + Raise.
+
+    private PassportData _passport = PassportService.Compute(null, Array.Empty<DeviceTemplate>(), null, 0);
+
+    private void RecalcPassport()
+    {
+        _passport = PassportService.Compute(_current, _templates,
+            _selectedDevice?.Serial,
+            _current is null ? 0 : _storage.ListSnapshots(_current.Name).Count);
+        Raise(nameof(PassportTemplateName));
+        Raise(nameof(PassportTotal));
+        Raise(nameof(PassportAssigned));
+        Raise(nameof(PassportAssignedText));
+        Raise(nameof(PassportL1));
+        Raise(nameof(PassportL2));
+        Raise(nameof(PassportL3));
+        Raise(nameof(PassportLayers));
+        Raise(nameof(PassportUpdated));
+        Raise(nameof(PassportBinding));
+        Raise(nameof(PassportSnapshots));
+    }
 
     // PassportTemplateName объявлен рядом с DirtyBadgeText (перевод через T — MK-08)
 
-    public int PassportTotal => _current?.Controls.Count ?? 0;
+    public int PassportTotal => _passport.Total;
 
-    public int PassportAssigned => _current?.Controls.Count(c => c.Assignments.Count > 0) ?? 0;
+    public int PassportAssigned => _passport.Assigned;
 
-    public string PassportAssignedText => $"{PassportAssigned} / {PassportTotal}";
+    public string PassportAssignedText => _passport.AssignedText;
 
-    public int PassportL1 => LayerAssigned(1);
-    public int PassportL2 => LayerAssigned(2);
-    public int PassportL3 => LayerAssigned(3);
+    public int PassportL1 => _passport.L1;
+    public int PassportL2 => _passport.L2;
+    public int PassportL3 => _passport.L3;
 
-    private int LayerAssigned(int layer)
-        => _current?.Controls.Count(c => c.HasAnyAssignment(layer)) ?? 0;
+    public string PassportLayers => _passport.Layers;
 
-    public string PassportLayers => $"L1 {PassportL1} · L2 {PassportL2} · L3 {PassportL3}";
+    public string PassportUpdated => _passport.Updated;
 
-    public string PassportUpdated => _current?.UpdatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
-
-    public string PassportBinding
-    {
-        get
-        {
-            if (_current is null) return "—";
-            string vidPid = $"{_current.Binding.Vid}:{_current.Binding.Pid}";
-            var serial = _current.Binding.Serial;
-            if (string.IsNullOrWhiteSpace(serial)) return vidPid;
-            // MK-16: индикация несовпадения привязки с выбранным устройством
-            bool match = _selectedDevice is not null &&
-                string.Equals(_selectedDevice.Serial, serial, StringComparison.OrdinalIgnoreCase);
-            return match ? $"{vidPid} · {serial}" : $"{vidPid} · {serial} ⚠ другое устройство";
-        }
-    }
+    public string PassportBinding => _passport.Binding;
 
     /// <summary>Привязать текущий проект к выбранному устройству (MK-16).</summary>
     public void BindToSelectedDevice()
@@ -655,7 +646,7 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null || _selectedDevice is null) return;
         _current.Binding.Serial = _selectedDevice.Serial;
         MarkDirty();
-        Raise(nameof(PassportBinding));
+        RecalcPassport();
         StatusLine = $"Проект привязан к «{_selectedDevice.Label}»";
     }
 
@@ -665,11 +656,11 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null || _current.Binding.Serial is null) return;
         _current.Binding.Serial = null;
         MarkDirty();
-        Raise(nameof(PassportBinding));
+        RecalcPassport();
         StatusLine = "Привязка по серийнику снята";
     }
 
-    public int PassportSnapshots => _current is null ? 0 : _storage.ListSnapshots(_current.Name).Count;
+    public int PassportSnapshots => _passport.Snapshots;
 
     // ---------- Выбор / слои ----------
 
@@ -1284,10 +1275,9 @@ public sealed class MainViewModel : ObservableObject
 
     public void Undo()
     {
-        if (_current is null || _undo.Count == 0) { StatusLine = "Отменять нечего"; return; }
-        _redo.Push(_lastState);
-        TrimStack(_redo); // MK-07
-        var restored = _storage.DeserializeProject(_undo.Pop());
+        var json = _current is null ? null : _history.PopUndo(_lastState);
+        if (_current is null || json is null) { StatusLine = "Отменять нечего"; return; }
+        var restored = _storage.DeserializeProject(json);
         if (restored is null) return;
         _current = restored;
         _lastState = _storage.SerializeProject(restored);
@@ -1302,10 +1292,9 @@ public sealed class MainViewModel : ObservableObject
 
     public void Redo()
     {
-        if (_current is null || _redo.Count == 0) { StatusLine = "Возвращать нечего"; return; }
-        _undo.Push(_lastState);
-        TrimStack(_undo); // MK-07
-        var restored = _storage.DeserializeProject(_redo.Pop());
+        var json = _current is null ? null : _history.PopRedo(_lastState);
+        if (_current is null || json is null) { StatusLine = "Возвращать нечего"; return; }
+        var restored = _storage.DeserializeProject(json);
         if (restored is null) return;
         _current = restored;
         _lastState = _storage.SerializeProject(restored);
@@ -1325,9 +1314,7 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null) return;
         if (_lastState.Length > 0)
         {
-            _undo.Push(_lastState);
-            TrimStack(_undo); // MK-07: история ограничена
-            _redo.Clear();
+            _history.Record(_lastState); // MK-07: лимит внутри UndoHistory
         }
         _lastState = _storage.SerializeProject(_current);
         IsDirty = true;
@@ -1392,7 +1379,7 @@ public sealed class MainViewModel : ObservableObject
             if (outcome.Success)
             {
                 _storage.SaveFlashSnapshot(project);
-                Raise(nameof(PassportSnapshots));
+                RecalcPassport(); // MK-21: +1 снапшот
             }
             string last = outcome.Lines.Count > 0 ? outcome.Lines[^1] : "нет событий";
             StatusLine = outcome.Success
@@ -1849,7 +1836,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(OverlayDeleteText));
         Raise(nameof(OverlayCloseText));
         Raise(nameof(OverlayFlashText));
-        Raise(nameof(PassportTemplateName)); // «Без шаблона» и имена шаблонов
+        RecalcPassport(); // MK-21: «Без шаблона» и имена шаблонов
         UpdateVisuals();
     }
 
@@ -1936,12 +1923,8 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(GridCols)); Raise(nameof(GridRows));
         Raise(nameof(SelectedGridPreset));
         Raise(nameof(GridPresetIndex));
-        Raise(nameof(PassportTemplateName));
-        Raise(nameof(PassportAssignedText));
-        Raise(nameof(PassportLayers));
-        Raise(nameof(PassportUpdated));
-        Raise(nameof(PassportBinding));
-        Raise(nameof(PassportSnapshots));
+        RecalcPassport(); // MK-21: расчёт в PassportService
+
         Raise(nameof(ObservedVerdict));
     }
 }
