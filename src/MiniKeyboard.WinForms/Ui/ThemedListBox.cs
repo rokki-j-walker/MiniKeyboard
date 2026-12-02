@@ -46,7 +46,7 @@ public sealed class ThemedListBox : ListBox
         using (var b = new SolidBrush(back))
             g.FillRectangle(b, e.Bounds);
 
-        string text = GetItemText(Items[e.Index]); // учитывает DisplayMember
+        string text = GetItemText(Items[e.Index]) ?? ""; // учитывает DisplayMember
         TextRenderer.DrawText(g, text, Font, e.Bounds,
             t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
