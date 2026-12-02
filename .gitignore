@@ -10,3 +10,4 @@ original/
 analysis/
 
 # Данные/логи не в репозитории (лежат в %APPDATA%)
+artifacts/
