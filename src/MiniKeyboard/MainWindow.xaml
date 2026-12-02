@@ -22,7 +22,7 @@
 
     <Window.Resources>
         <!-- Стили видимости (без конвертеров) -->
-        <Style x:Key="VisCreate" TargetType="UIElement">
+        <Style x:Key="VisCreate" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ShowCreateForm}" Value="True">
@@ -30,7 +30,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VisClose" TargetType="UIElement">
+        <Style x:Key="VisClose" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ShowCloseText}" Value="True">
@@ -38,7 +38,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VisKeys" TargetType="UIElement">
+        <Style x:Key="VisKeys" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding KeysVisible}" Value="True">
@@ -46,7 +46,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VisMedia" TargetType="UIElement">
+        <Style x:Key="VisMedia" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding MediaVisible}" Value="True">
@@ -54,7 +54,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VisMouse" TargetType="UIElement">
+        <Style x:Key="VisMouse" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding MouseVisible}" Value="True">
@@ -62,7 +62,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VisLed" TargetType="UIElement">
+        <Style x:Key="VisLed" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding LedVisible}" Value="True">
@@ -471,7 +471,7 @@
                 <Button DockPanel.Dock="Left" Style="{StaticResource Btn.Default}" Content="↩ Сброс"
                         Command="{Binding ResetCommand}" Margin="10,0,0,0" MinWidth="90" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLine}" Style="{StaticResource T.Caption}"
-                           VerticalAlignment="Center" TextTrimming="Ellipsis" MaxWidth="620"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="620"
                            HorizontalAlignment="Right" Margin="12,0,0,0" />
             </DockPanel>
         </Grid>

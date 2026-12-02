@@ -268,9 +268,9 @@ public sealed class MainViewModel : ObservableObject
     // ---------- Выбор / слои ----------
 
     public int CurrentLayer => _currentLayer;
-    public bool IsLayer1 => _currentLayer == 1;
-    public bool IsLayer2 => _currentLayer == 2;
-    public bool IsLayer3 => _currentLayer == 3;
+    public bool IsLayer1 { get => _currentLayer == 1; set { if (value) SetLayer(1); } }
+    public bool IsLayer2 { get => _currentLayer == 2; set { if (value) SetLayer(2); } }
+    public bool IsLayer3 { get => _currentLayer == 3; set { if (value) SetLayer(3); } }
 
     private void SetLayer(int layer)
     {
