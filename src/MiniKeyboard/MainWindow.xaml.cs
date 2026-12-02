@@ -153,6 +153,11 @@ public partial class MainWindow : Window
         var grid = FindChild<Grid>(FieldItems);
         if (grid is null) return;
 
+        // панель не растягивается на вьюпорт: иначе фон-плитка рисует
+        // «лишние» линии за пределами объявленных N×N колонок/строк
+        grid.HorizontalAlignment = HorizontalAlignment.Left;
+        grid.VerticalAlignment = VerticalAlignment.Top;
+
         int cols = Math.Max(1, _vm.GridCols);
         int rows = Math.Max(1, _vm.GridRows);
         double availW = FieldHost.ActualWidth - 24;
@@ -337,9 +342,18 @@ public partial class MainWindow : Window
         int col = Math.Clamp((int)(pos.X / _cell), 0, cols - 1);
         int row = Math.Clamp((int)(pos.Y / _cell), 0, rows - 1);
         ShowCellHighlight(col, row);
+
+        // диагностика: позиция курсора vs позиция подсветки (DIP, с учётом скролла)
+        double hx = col * _cell - FieldScroll.HorizontalOffset;
+        double hy = row * _cell - FieldScroll.VerticalOffset;
+        Storage.Log($"DnD pos=({pos.X:F0},{pos.Y:F0}) подсветка=({hx:F0},{hy:F0}) cell={_cell:F0} → ячейка {col + 1}×{row + 1} off=({FieldScroll.HorizontalOffset:F0},{FieldScroll.VerticalOffset:F0})");
     }
 
-    private void Field_DragLeave(object sender, DragEventArgs e) => HideCellHighlight();
+    private void Field_DragLeave(object sender, DragEventArgs e)
+    {
+        HideCellHighlight();
+        Storage.Log("DnD: курсор покинул поле — подсветка скрыта");
+    }
 
     private void Field_Drop(object sender, DragEventArgs e)
     {
@@ -358,7 +372,7 @@ public partial class MainWindow : Window
         int row = Math.Clamp((int)(pos.Y / _cell), 0, rows - 1);
 
         string formats = string.Join(",", e.Data.GetFormats());
-        _vm.Notify($"DnD: сброс → ячейка {col + 1}×{row + 1} (данные: {formats})");
+        _vm.Notify($"DnD: сброс pos=({pos.X:F0},{pos.Y:F0}) → ячейка {col + 1}×{row + 1} (данные: {formats})");
 
         if (e.Data.GetData(typeof(PaletteItemVM)) is PaletteItemVM palette)
             _vm.AddControlFromPalette(palette.Def.Id, col, row);
