@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using MiniKeyboard.Models;
+using MiniKeyboard.Services;
 using MiniKeyboard.ViewModels;
 
 namespace MiniKeyboard.WinForms.Ui;
@@ -124,7 +125,10 @@ public sealed class FieldCanvas : Panel
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Color.FromArgb(14, 22, 40));
-        g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
+
+        // ВАЖНО: без TranslateTransform — TextRenderer (GDI) не видит GDI+-трансформ.
+        // Все координаты логические; смещение скролла добавляем вручную.
+        int ox = AutoScrollPosition.X, oy = AutoScrollPosition.Y;
 
         var t = WinFormsThemeService.Current;
         var gridLine = t?.Get("B.Outline") ?? Color.FromArgb(42, 59, 92);
@@ -135,13 +139,13 @@ public sealed class FieldCanvas : Panel
         {
             for (int c = 0; c <= cols; c++)
             {
-                int x = Pad + (int)(c * _cell);
-                g.DrawLine(pen, x, Pad, x, Pad + (int)(rows * _cell));
+                int x = Pad + (int)(c * _cell) + ox;
+                g.DrawLine(pen, x, Pad + oy, x, Pad + (int)(rows * _cell) + oy);
             }
             for (int r = 0; r <= rows; r++)
             {
-                int y = Pad + (int)(r * _cell);
-                g.DrawLine(pen, Pad, y, Pad + (int)(cols * _cell), y);
+                int y = Pad + (int)(r * _cell) + oy;
+                g.DrawLine(pen, Pad + ox, y, Pad + (int)(cols * _cell) + ox, y);
             }
         }
 
@@ -152,7 +156,7 @@ public sealed class FieldCanvas : Panel
             var font = new Font(Font.FontFamily, 8.25f);
             try
             {
-                var rect = new Rectangle(Pad, Pad, (int)(cols * _cell), (int)(rows * _cell));
+                var rect = new Rectangle(Pad + ox, Pad + oy, (int)(cols * _cell), (int)(rows * _cell));
                 TextRenderer.DrawText(g, hint, font, rect,
                     t?.Get("B.TextSecondary") ?? Color.FromArgb(143, 163, 191),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
@@ -164,7 +168,8 @@ public sealed class FieldCanvas : Panel
         // подсветка ячейки при DnD
         if (_hlCol >= 0)
         {
-            var r = CellRect(_hlCol, _hlRow);
+            var rc = CellRect(_hlCol, _hlRow);
+            var r = new Rectangle(rc.X + ox, rc.Y + oy, rc.Width, rc.Height);
             using (var fill = new SolidBrush(Color.FromArgb(55, 59, 130, 246)))
                 g.FillRectangle(fill, r);
             using (var pen = new Pen(t?.Get("B.Primary") ?? Color.FromArgb(59, 130, 246), 2))
@@ -173,28 +178,28 @@ public sealed class FieldCanvas : Panel
 
         // карточки
         foreach (var item in _vm.Field)
-            DrawCard(g, item, t);
+            DrawCard(g, item, t, ox, oy);
 
         // рамка множественного выбора
         if (_marquee)
         {
             var cur = PointToClient(Cursor.Position);
             var r = MarqueeRect(cur);
+            var rs = new Rectangle(r.X + ox, r.Y + oy, r.Width, r.Height);
             using (var fill = new SolidBrush(Color.FromArgb(40, 59, 130, 246)))
-                g.FillRectangle(fill, r);
+                g.FillRectangle(fill, rs);
             using (var pen = new Pen(t?.Get("B.Primary") ?? Color.FromArgb(59, 130, 246), 1.5f))
             {
                 pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
-                g.DrawRectangle(pen, r);
+                g.DrawRectangle(pen, rs);
             }
         }
-
-        g.ResetTransform();
     }
 
-    private void DrawCard(Graphics g, FieldItemVM item, WinFormsThemeService? t)
+    private void DrawCard(Graphics g, FieldItemVM item, WinFormsThemeService? t, int ox, int oy)
     {
-        var r = CardRect(item);
+        var rc = CardRect(item);
+        var r = new Rectangle(rc.X + ox, rc.Y + oy, rc.Width, rc.Height);
         if (r.Width < 20 || r.Height < 20) return;
 
         bool selected = item.IsSelected;
@@ -213,20 +218,27 @@ public sealed class FieldCanvas : Panel
 
         int x = r.X + 8, y = r.Y + 6;
         int innerW = r.Width - 16;
+        if (innerW < 20) return; // ячейка мельче — контент не рисуем
 
         // имя
-        var nameRect = new Rectangle(x, y, innerW - 26, 16);
-        TextRenderer.DrawText(g, item.Display, Font, nameRect, text,
+        var nameRect = new Rectangle(x, y, Math.Max(0, innerW - 26), 16);
+        TextRenderer.DrawText(g, LangService.T(item.Display), Font, nameRect, text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         y += 17;
 
         // слоты
         var slotRect = new Rectangle(x, y, innerW, 13);
-        TextRenderer.DrawText(g, item.SlotsText, new Font(Font.FontFamily, 8.25f), slotRect, text2,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        var slotFont = new Font(Font.FontFamily, 8.25f);
+        try
+        {
+            TextRenderer.DrawText(g, LangService.T(item.SlotsText), slotFont, slotRect, text2,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        }
+        finally { slotFont.Dispose(); }
         y += 15;
 
         // триггеры
+        int titleW = Math.Min(70, innerW / 2);
         var trigFont = new Font(Font.FontFamily, 8.25f);
         try
         {
@@ -246,23 +258,31 @@ public sealed class FieldCanvas : Panel
                     }
                 }
 
-                var titleRect = new Rectangle(row.X + 4, row.Y, 70, row.Height);
-                TextRenderer.DrawText(g, trg.Title, trigFont, titleRect, text2,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                var titleRect = new Rectangle(row.X + 4, row.Y, titleW, row.Height);
+                TextRenderer.DrawText(g, LangService.T(trg.Title), trigFont, titleRect, text2,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-                var actRect = new Rectangle(row.X + 76, row.Y, row.Width - 76, row.Height);
-                TextRenderer.DrawText(g, trg.ActionText, trigFont, actRect,
-                    trg.IsConfigured ? text : text2,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                // действие — строго внутри карточки (без отрицательных ширин!)
+                int actX = row.X + titleW + 8;
+                int actW = row.Right - actX;
+                if (actW >= 12)
+                {
+                    var actRect = new Rectangle(actX, row.Y, actW, row.Height);
+                    TextRenderer.DrawText(g, trg.ActionText, trigFont, actRect,
+                        trg.IsConfigured ? text : text2,
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                }
 
                 y += 17;
             }
         }
         finally { trigFont.Dispose(); }
 
-        // ✕ удаление (верхний правый угол)
-        var del = DeleteRect(item);
-        var delHover = del.Contains(PointToClient(Cursor.Position));
+        // ✕ удаление (верхний правый угол) — с учётом смещения скролла
+        var delL = DeleteRect(item); // логические координаты
+        var del = new Rectangle(delL.X + ox, delL.Y + oy, delL.Width, delL.Height);
+        var delHover = del.Contains(new Point(
+            PointToClient(Cursor.Position).X, PointToClient(Cursor.Position).Y));
         var delColor = delHover ? (t?.Get("B.Danger") ?? Color.FromArgb(248, 113, 113)) : text2;
         TextRenderer.DrawText(g, "✕", Font, del, delColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -385,7 +405,7 @@ public sealed class FieldCanvas : Panel
                 _dragReady = false;
                 var item = _dragItem;
                 _dragItem = null;
-                DoDragDrop(item, DragDropEffects.Move);
+                DragWithGhost(item, DragDropEffects.Move);
                 return;
             }
         }
@@ -505,10 +525,47 @@ public sealed class FieldCanvas : Panel
     /// <summary>Начать перетаскивание карточки поля (вызывает MainForm при drag-пороге).</summary>
     public void StartFieldDrag(FieldItemVM item) => DoDragDrop(item, DragDropEffects.Move);
 
+    /// <summary>Перетаскивание с «призраком» за курсором (DragGhostForm).</summary>
+    internal static void DragWithGhost(Control source, object data, DragDropEffects effect, string text)
+    {
+        DragGhostForm? ghost = null;
+        void OnFeedback(object? s, GiveFeedbackEventArgs e)
+        {
+            e.UseDefaultCursors = false;
+            System.Windows.Forms.Cursor.Current = Cursors.Hand; // призрак следует за курсором
+            ghost?.Follow();
+        }
+        try
+        {
+            ghost = new DragGhostForm(text);
+            ghost.Show(); // без активации — просто визуал
+            source.GiveFeedback += OnFeedback;
+            source.DoDragDrop(data, effect);
+        }
+        finally
+        {
+            source.GiveFeedback -= OnFeedback;
+            if (ghost is not null) { ghost.Hide(); ghost.Dispose(); }
+            System.Windows.Forms.Cursor.Current = Cursors.Default;
+        }
+    }
+
+    internal void DragWithGhost(FieldItemVM item, DragDropEffects effect)
+        => DragWithGhost(this, item, effect, item.Display);
+
     /// <summary>Пересчитать размер ячейки (вызывается при ресайзе окна).</summary>
     public void Recalculate()
     {
         UpdateScroll();
         Invalidate();
+    }
+
+    /// <summary>Скролл → полная перерисовка (иначе остаются призраки старого содержимого).</summary>
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        const int WM_HSCROLL = 0x0114, WM_VSCROLL = 0x0115, WM_MOUSEWHEEL = 0x020A;
+        if (m.Msg is WM_HSCROLL or WM_VSCROLL or WM_MOUSEWHEEL)
+            Invalidate();
     }
 }

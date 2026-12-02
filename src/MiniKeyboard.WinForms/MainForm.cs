@@ -33,7 +33,7 @@ public partial class MainForm : Form
     private FlatButton _btnRefresh = null!;
     private Panel _statusDot = null!;
     private Label _deviceText = null!;
-    private FlatButton _btnLang = null!;
+    private ComboBox _langCombo = null!;
     private FlatButton _btnTheme = null!;
     private FlatButton _btnMin = null!;
     private FlatButton _btnMax = null!;
@@ -75,6 +75,7 @@ public partial class MainForm : Form
     private FieldCanvas _field = null!;
 
     // правая колонка
+    private Label _assignTitle = null!;
     private Label _assignInfo = null!;
     private Label _assignAction = null!;
     private FlatButton _btnClearAction = null!;
@@ -164,6 +165,7 @@ public partial class MainForm : Form
         ApplyTheme();
         ApplyLanguage();
         UpdatePassport(); // первичное заполнение паспорта
+        Storage.Log($"язык: Current={LangService.Current}, файлов={LangService.Languages.Count} ({string.Join(",", LangService.Languages.Select(l => l.Code))})");
     }
 
     // ================= Построение UI =================
@@ -199,6 +201,28 @@ public partial class MainForm : Form
             ForeColor = _themeUi.Get("B.Text"),
             Font = Font,
             DisplayMember = "Label",
+            DrawMode = DrawMode.OwnerDrawFixed, // тёмная отрисовка списка
+        };
+        _deviceCombo.DrawItem += (_, e) =>
+        {
+            var t = WinFormsThemeService.Current;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            var bg = sel ? (t?.Get("B.Selection") ?? Color.FromArgb(36, 64, 110))
+                : (t?.Get("B.Input") ?? Color.FromArgb(11, 18, 32));
+            using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
+
+            // e.Index < 0 → закрытая часть комбокса (иначе остаётся белой)
+            string label = "";
+            if (e.Index >= 0 && e.Index < _deviceCombo.Items.Count)
+                label = (_deviceCombo.Items[e.Index] as DeviceService.DeviceCandidate)?.Label ?? "";
+            else if (_deviceCombo.SelectedItem is DeviceService.DeviceCandidate dc)
+                label = dc.Label;
+
+            if (label.Length > 0)
+                TextRenderer.DrawText(e.Graphics, label, e.Font, e.Bounds,
+                    t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247),
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.NoPadding | TextFormatFlags.HidePrefix);
         };
 
         _btnRefresh = new FlatButton { Style = FlatButton.Variant.Default, Width = 32, Height = 32, Text = "↻", CornerRadius = 6 };
@@ -225,9 +249,40 @@ public partial class MainForm : Form
             Font = Font,
         };
 
-        _btnLang = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 32, Text = _vm.LangButtonText, Font = new Font("Segoe UI", 8f) };
-        Bind(_btnLang, _vm.LangCommand);
-        _tip.SetToolTip(_btnLang, "Язык интерфейса (RU / EN)");
+        // язык — выпадающий список (в будущем можно добавить больше языков в langs/*.json)
+        _langCombo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 110,
+            Height = 30,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _themeUi.Get("B.Input"),
+            ForeColor = _themeUi.Get("B.Text"),
+            Font = Font,
+            DisplayMember = "Name",
+            DrawMode = DrawMode.OwnerDrawFixed,
+        };
+        _langCombo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= _langCombo.Items.Count) return;
+            var t = WinFormsThemeService.Current;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            var bg = sel ? (t?.Get("B.Selection") ?? Color.FromArgb(36, 64, 110))
+                : (t?.Get("B.Input") ?? Color.FromArgb(11, 18, 32));
+            using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
+            var name = (LangService.Languages[e.Index] is var li) ? li.Name : "";
+            TextRenderer.DrawText(e.Graphics, name, e.Font, e.Bounds,
+                t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPadding | TextFormatFlags.HidePrefix);
+        };
+        foreach (var lang in LangService.Languages) _langCombo.Items.Add(lang);
+        _langCombo.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            if (_langCombo.SelectedItem is LangService.LangInfo li) LangService.Select(li.Code);
+        };
+        _tip.SetToolTip(_langCombo, "Язык интерфейса (файлы в %APPDATA%\\MiniKeyboard\\langs)");
 
         _btnTheme = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 32, Text = "◐", Font = new Font("Segoe UI", 10f) };
         Bind(_btnTheme, _vm.ThemeCommand);
@@ -248,7 +303,7 @@ public partial class MainForm : Form
         _header.Controls.AddRange(new Control[]
         {
             _lblTitle, _lblVersion, _deviceCombo, _btnRefresh, _statusDot, _deviceText,
-            _btnLang, _btnTheme, _btnMin, _btnMax, _btnClose,
+            _langCombo, _btnTheme, _btnMin, _btnMax, _btnClose,
         });
 
         // перетаскивание заголовка + двойной клик = максимизация
@@ -300,12 +355,12 @@ public partial class MainForm : Form
         {
             var lbl = new Label
             {
-                Text = key,
                 Font = _fontCaption,
                 AutoSize = true,
                 ForeColor = _themeUi.Get("B.TextSecondary"),
                 BackColor = Color.Transparent,
             };
+            T(lbl, key);
             _passport.Controls.Add(lbl);
             _ppKeys.Add(lbl);
         }
@@ -338,13 +393,13 @@ public partial class MainForm : Form
             AutoSize = false,
             ForeColor = _themeUi.Get("B.TextSecondary"),
             BackColor = Color.Transparent,
-            Text = "Delete — удалить выбранное\n" +
+        };
+        T(_hkText, "Delete — удалить выбранное\n" +
                    "Ctrl+клик — выбрать несколько\n" +
                    "Ctrl+Z / Ctrl+Y — отмена / повтор\n" +
                    "Колесо — масштаб сетки\n" +
                    "СКМ — панорама поля\n" +
-                   "Двойной клик — добавить из палитры",
-        };
+                   "Двойной клик — добавить из палитры");
         _hotkeys.Controls.Add(_hkTitle);
         _hotkeys.Controls.Add(_hkText);
 
@@ -357,21 +412,24 @@ public partial class MainForm : Form
         // подписки на коллекции VM
         _vm.Projects.CollectionChanged += (_, _) => RefreshProjects();
         _vm.Palette.CollectionChanged += (_, _) => _palette.SetItems(_vm.Palette);
+        // перетащили элемент поля в палитру → удаление (как в WPF)
+        _palette.FieldDropped += item => _vm.RemoveControlFromField(item.Model.Id);
         RefreshProjects();
         _palette.SetItems(_vm.Palette);
-
-        // DnD-приёмник: перетащили из палитры в пустое место списка = нечего (палитра — источник)
-        _left.AllowDrop = false;
     }
 
-    private Label MakeSectionLabel(string text) => new()
+    private Label MakeSectionLabel(string text)
     {
-        Text = text,
-        Font = _fontSection,
-        AutoSize = true,
-        ForeColor = _themeUi.Get("B.Text"),
-        BackColor = Color.Transparent,
-    };
+        var lbl = new Label
+        {
+            Font = _fontSection,
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = Color.Transparent,
+        };
+        T(lbl, text); // с регистрацией перевода
+        return lbl;
+    }
 
     private void RefreshProjects()
     {
@@ -405,7 +463,8 @@ public partial class MainForm : Form
             _layerChips[i] = chip;
             _center.Controls.Add(chip);
         }
-        _btnClearLayer = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "✕ Очистить слой", Height = 28, Width = 130, Font = Font };
+        _btnClearLayer = new FlatButton { Style = FlatButton.Variant.Ghost, Height = 28, Width = 130, Font = Font };
+        T(_btnClearLayer, "✕ Очистить слой");
         Bind(_btnClearLayer, _vm.ClearLayerCommand);
         _tip.SetToolTip(_btnClearLayer, "Удалить все назначения текущего слоя");
 
@@ -466,7 +525,7 @@ public partial class MainForm : Form
     {
         // ---- карточка «НАЗНАЧЕНИЕ» ----
         var assignCard = new CardPanel();
-        var aTitle = MakeSectionLabel("НАЗНАЧЕНИЕ");
+        _assignTitle = MakeSectionLabel("НАЗНАЧЕНИЕ");
         _assignInfo = new Label
         {
             Font = _fontCaption,
@@ -487,19 +546,20 @@ public partial class MainForm : Form
             Text = _vm.SelectedActionText,
             Padding = new Padding(8, 6, 8, 6),
         };
-        _btnClearAction = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "Очистить действие", Height = 26, Width = 140, Font = Font };
+        _btnClearAction = new FlatButton { Style = FlatButton.Variant.Ghost, Height = 26, Width = 140, Font = Font };
+        T(_btnClearAction, "Очистить действие");
         Bind(_btnClearAction, _vm.ClearActionCommand);
 
         // сверка с устройством
         var obsCard = new Panel { BackColor = _themeUi.Get("B.Input"), BorderStyle = BorderStyle.FixedSingle };
         _obsTitle = new Label
         {
-            Text = "СВЕРКА С УСТРОЙСТВОМ",
             Font = new Font(Font.FontFamily, 8.25f, FontStyle.Bold),
             AutoSize = true,
             ForeColor = _themeUi.Get("B.Text"),
             BackColor = Color.Transparent,
         };
+        T(_obsTitle, "СВЕРКА С УСТРОЙСТВОМ");
         _obsLine = new Label
         {
             Font = _fontCaption,
@@ -519,7 +579,7 @@ public partial class MainForm : Form
             Text = "",
         };
         obsCard.Controls.AddRange(new Control[] { _obsTitle, _obsLine, _obsVerdict });
-        assignCard.Controls.AddRange(new Control[] { aTitle, _assignInfo, _assignAction, _btnClearAction, obsCard });
+        assignCard.Controls.AddRange(new Control[] { _assignTitle, _assignInfo, _assignAction, _btnClearAction, obsCard });
         _right.Controls.Add(assignCard);
 
         // ---- категории ----
@@ -530,16 +590,20 @@ public partial class MainForm : Form
             int idx = i;
             var rb = new RadioButton
             {
-                Text = cats[i],
                 Tag = tags[i],
                 Font = Font,
                 AutoSize = true,
                 ForeColor = _themeUi.Get("B.TextSecondary"),
-                BackColor = Color.Transparent,
+                BackColor = _themeUi.Get("B.WindowBg"),
+                FlatStyle = FlatStyle.Flat,
                 Appearance = Appearance.Button,
                 Cursor = Cursors.Hand,
                 Margin = new Padding(0, 0, 8, 0),
+                Padding = new Padding(10, 6, 10, 6),
             };
+            T(rb, cats[i]);
+            rb.FlatAppearance.BorderColor = _themeUi.Get("B.Outline");
+            rb.FlatAppearance.BorderSize = 1;
             rb.Click += (_, _) =>
             {
                 if (_syncing) return;
@@ -585,8 +649,13 @@ public partial class MainForm : Form
         {
             foreach (var rb in _catTabs)
             {
-                rb.Checked = (string)rb.Tag! == _vm.Category;
-                rb.ForeColor = rb.Checked ? _themeUi.Get("B.Text") : _themeUi.Get("B.TextSecondary");
+                bool isChecked = (string)rb.Tag! == _vm.Category;
+                rb.Checked = isChecked;
+                rb.BackColor = isChecked ? _themeUi.Get("B.Selection") : _themeUi.Get("B.WindowBg");
+                rb.ForeColor = isChecked ? _themeUi.Get("B.Text") : _themeUi.Get("B.TextSecondary");
+                rb.FlatAppearance.BorderColor = isChecked
+                    ? _themeUi.Get("B.Primary") : _themeUi.Get("B.Outline");
+                rb.Invalidate();
             }
         }
         finally { _syncing = false; }
@@ -597,7 +666,7 @@ public partial class MainForm : Form
         _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
 
         // кнопки слева (порядок как в WPF): заливка, отмена/повтор, экспорт/импорт, сброс, история
-        var btnSave = MakeFooterBtn("💾 Сохранить и залить", FlatButton.Variant.Primary, 170, _vm.SaveAndFlashCommand);
+        var btnSave = MakeFooterBtn("💾 Сохранить и залить", FlatButton.Variant.Primary, 205, _vm.SaveAndFlashCommand);
         _tip.SetToolTip(btnSave, "Сохранить проект и отправить раскладку на устройство (сначала покажет план заливки)");
         var btnUndo = MakeFooterBtn("↶ Отмена", FlatButton.Variant.Default, 90, _vm.UndoCommand);
         _tip.SetToolTip(btnUndo, "Ctrl+Z — отменить последнее действие");
@@ -628,7 +697,9 @@ public partial class MainForm : Form
 
     private FlatButton MakeFooterBtn(string text, FlatButton.Variant variant, int width, ICommand cmd)
     {
-        var btn = new FlatButton { Style = variant, Text = text, Height = 34, Width = width, Font = Font };
+        var btn = new FlatButton { Style = variant, Height = 34, Width = width, Font = Font };
+        T(btn, text);          // текст + регистрация перевода
+        btn.Tag = text;        // оригинал для ApplyStaticTexts
         Bind(btn, cmd);
         _footerBtns.Add(btn);
         _footer.Controls.Add(btn);
@@ -645,10 +716,12 @@ public partial class MainForm : Form
 
         // --- форма создания проекта ---
         _createPanel = new Panel { Visible = false, BackColor = Color.Transparent };
-        var lblName = new Label { Text = "Имя проекта", Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        var lblName = new Label { Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        T(lblName, "Имя проекта");
         _txtName = new TextBox { Height = 30, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle };
         _txtName.TextChanged += (_, _) => { if (!_syncing) _vm.NewProjectName = _txtName.Text; };
-        var lblTpl = new Label { Text = "Шаблон устройства (можно без шаблона)", Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        var lblTpl = new Label { Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        T(lblTpl, "Шаблон устройства (можно без шаблона)");
         _lstTpl = new ListBox { Height = 130, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
         _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
         _createPanel.Controls.AddRange(new Control[] { lblName, _txtName, lblTpl, _lstTpl });
@@ -672,7 +745,8 @@ public partial class MainForm : Form
         // --- история снапшотов ---
         _historyPanel = new Panel { Visible = false, BackColor = Color.Transparent };
         _lstHistory = new ListBox { Height = 170, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "WhenText" };
-        _btnLoadSnap = new FlatButton { Style = FlatButton.Variant.Default, Text = "Загрузить", Height = 30, Width = 110 };
+        _btnLoadSnap = new FlatButton { Style = FlatButton.Variant.Default, Height = 30, Width = 110 };
+        T(_btnLoadSnap, "Загрузить");
         _btnLoadSnap.Click += (_, _) =>
         {
             if (_lstHistory.SelectedItem is SnapshotItemVM s)
@@ -685,7 +759,8 @@ public partial class MainForm : Form
         Bind(_btnPrimary, _vm.ConfirmPrimaryCommand);
         _btnDanger = new FlatButton { Style = FlatButton.Variant.Danger, Height = 34, Width = 160, Visible = false };
         Bind(_btnDanger, _vm.ConfirmDangerCommand);
-        _btnCancel = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "Отмена", Height = 34, Width = 90 };
+        _btnCancel = new FlatButton { Style = FlatButton.Variant.Ghost, Height = 34, Width = 90 };
+        T(_btnCancel, "Отмена");
         Bind(_btnCancel, _vm.CancelOverlayCommand);
 
         _card.Controls.AddRange(new Control[]
@@ -756,7 +831,7 @@ public partial class MainForm : Form
             int cy = 8;
             foreach (Control c in card.Controls)
             {
-                if (c is Label l && l.Text == "НАЗНАЧЕНИЕ") { l.Location = new Point(cx, cy); cy += l.Height + 4; }
+                if (ReferenceEquals(c, _assignTitle)) { c.Location = new Point(cx, cy); cy += c.Height + 4; }
                 else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
                 else if (ReferenceEquals(c, _assignAction)) { c.SetBounds(cx, cy, cw, 38); cy += 44; }
                 else if (ReferenceEquals(c, _btnClearAction)) { c.Location = new Point(cx, cy); }
@@ -903,7 +978,7 @@ public partial class MainForm : Form
         x -= _btnMax.Width; _btnMax.Location = new Point(x, 0);
         x -= _btnMin.Width; _btnMin.Location = new Point(x, 0);
         x -= 10 + _btnTheme.Width; _btnTheme.Location = new Point(x, (HeaderH - _btnTheme.Height) / 2);
-        x -= 6 + _btnLang.Width; _btnLang.Location = new Point(x, (HeaderH - _btnLang.Height) / 2);
+        x -= 6 + _langCombo.Width; _langCombo.Location = new Point(x, (HeaderH - _langCombo.Height) / 2);
         x -= 12 + _deviceText.Width; _deviceText.Location = new Point(x, (HeaderH - _deviceText.Height) / 2);
         x -= 8 + _statusDot.Width; _statusDot.Location = new Point(x, (HeaderH - 8) / 2);
         x -= 8 + _btnRefresh.Width; _btnRefresh.Location = new Point(x, (HeaderH - _btnRefresh.Height) / 2);
@@ -995,7 +1070,7 @@ public partial class MainForm : Form
                 _statusDot.Invalidate();
                 break;
             case nameof(MainViewModel.LangButtonText):
-                _btnLang.Text = _vm.LangButtonText;
+                SyncLangCombo();
                 break;
             case nameof(MainViewModel.SelectedDevice):
                 _syncing = true;
@@ -1191,6 +1266,7 @@ public partial class MainForm : Form
         foreach (var v in _ppValues) v.ForeColor = _themeUi.Get("B.Text");
         _projectsList.ApplyTheme();
         _palette.ApplyTheme();
+        _catalog?.ApplyTheme();
         _passport.Invalidate();
         _hotkeys.Invalidate();
 
@@ -1213,9 +1289,43 @@ public partial class MainForm : Form
     private void ApplyLanguage()
     {
         if (IsDisposed) return;
-        _btnLang.Text = _vm.LangButtonText;
+        SyncLangCombo();
         _status.Text = _vm.StatusLine;
         _deviceText.Text = _vm.DeviceText;
+        ApplyStaticTexts(); // перевести статические подписи формы
+    }
+
+    /// <summary>Синхронизация списка языков с текущим выбором VM.</summary>
+    private void SyncLangCombo()
+    {
+        _syncing = true;
+        try
+        {
+            for (int i = 0; i < LangService.Languages.Count; i++)
+                if (string.Equals(LangService.Languages[i].Code, LangService.Current, StringComparison.OrdinalIgnoreCase))
+                { _langCombo.SelectedIndex = i; break; }
+        }
+        finally { _syncing = false; }
+    }
+
+    /// <summary>Статические подписи формы: русский оригинал в Tag → перевод при смене языка.</summary>
+    private void ApplyStaticTexts()
+    {
+        foreach (var (ctrl, ru) in _i18n)
+            ctrl.Text = LangService.TMulti(ru); // многострочные — построчно
+        // кнопки подвала и оверлея хранят оригинал в Tag
+        foreach (var b in _footerBtns)
+            if (b.Tag is string ru) b.Text = LangService.T(ru);
+        if (_btnCancel.Tag is string ruCancel) _btnCancel.Text = LangService.T(ruCancel);
+    }
+
+    private readonly List<(Control Ctrl, string Ru)> _i18n = new();
+
+    /// <summary>Задать текст с регистрацией для перевода при смене языка.</summary>
+    private void T(Control ctrl, string ru)
+    {
+        ctrl.Text = ru;
+        _i18n.Add((ctrl, ru));
     }
 
     // ================= Окно: перетаскивание, ресайз, максимизация =================
@@ -1285,6 +1395,11 @@ public partial class MainForm : Form
                 Point p = PointToClient(new Point(
                     (short)(m.LParam.ToInt32() & 0xFFFF),
                     (short)((m.LParam.ToInt32() >> 16) & 0xFFFF)));
+
+                // кнопки окна (─ □ ✕) в правом верхнем углу — не перехватывать их клики ресайзом
+                var overButton = p.Y < HeaderH && p.X >= Width - (_btnClose.Width + _btnMax.Width + _btnMin.Width);
+                if (overButton) return; // HTCLIENT — клик уйдёт кнопке
+
                 bool left = p.X <= border, right = p.X >= Width - border;
                 bool top = p.Y <= border, bottom = p.Y >= Height - border;
                 if (top && left) m.Result = (IntPtr)13;        // HTTOPLEFT
@@ -1349,6 +1464,18 @@ public partial class MainForm : Form
         {
             if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
         }
+        else if (keyData == (Keys.G | Keys.Control | Keys.Alt | Keys.Shift))
+        {
+            // диагностика памяти: полный GC + статус в строку (для замеров)
+            long before = GC.GetTotalMemory(false);
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            long after = GC.GetTotalMemory(true);
+            long ws = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64;
+            _vm.Notify($"GC: {before / 1048576.0:N1} → {after / 1048576.0:N1} МБ managed, WS={ws / 1048576.0:N1} МБ");
+            return true;
+        }
         else if (ctrl && !shift && key == Keys.C && !inTextBox)
         {
             if (_vm.CopyCommand.CanExecute(null)) { _vm.CopyCommand.Execute(null); return true; }
@@ -1405,6 +1532,31 @@ public partial class MainForm : Form
     {
         base.OnHandleCreated(e);
         _vm.InitObserver(Handle); // Raw Input: наблюдение за нажатиями макропада
+        ApplyDarkScrollbars();
+    }
+
+    // ===== тёмные нативные скроллбары/рамки (uxtheme) =====
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string? subAppName, string? subIdList);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWnd, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private void ApplyDarkScrollbars()
+    {
+        try
+        {
+            // сама форма + все дочерние окна (скроллбары — отдельные нативные окна)
+            SetWindowTheme(Handle, "DarkMode_Explorer", null);
+            EnumChildWindows(Handle, (h, _) =>
+            {
+                SetWindowTheme(h, "DarkMode_Explorer", null);
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch { /* uxtheme может быть недоступен — не критично */ }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

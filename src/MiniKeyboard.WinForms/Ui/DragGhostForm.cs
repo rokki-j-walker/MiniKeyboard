@@ -8,6 +8,9 @@ public sealed class DragGhostForm : Form
 {
     private readonly Label _label;
 
+    // призрак не должен забирать фокус во время перетаскивания
+    protected override bool ShowWithoutActivation => true;
+
     public DragGhostForm(string text)
     {
         FormBorderStyle = FormBorderStyle.None;

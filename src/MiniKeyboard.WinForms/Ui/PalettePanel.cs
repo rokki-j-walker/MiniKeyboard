@@ -112,7 +112,7 @@ public sealed class PalettePanel : Panel
         int idx = TileAt(e.Location);
         if (idx != _hover) { _hover = idx; Invalidate(); }
 
-        // старт перетаскивания после порога
+        // старт перетаскивания (после порога)
         if (_dragPending && e.Button == MouseButtons.Left)
         {
             var delta = SystemInformation.DragSize;
@@ -121,7 +121,7 @@ public sealed class PalettePanel : Panel
             {
                 _dragPending = false;
                 if (idx >= 0 && !_items[idx].InField)
-                    DoDragDrop(_items[idx], DragDropEffects.Copy);
+                    FieldCanvas.DragWithGhost(this, _items[idx], DragDropEffects.Copy, _items[idx].Display);
             }
         }
     }
@@ -147,6 +147,30 @@ public sealed class PalettePanel : Panel
         base.OnMouseDoubleClick(e);
         int idx = TileAt(e.Location);
         if (idx >= 0) TileDoubleClicked?.Invoke(_items[idx].Def.Id);
+    }
+
+    // ===== приём перетаскивания из поля = удаление (как в WPF) =====
+
+    /// <summary>Элемент поля перетащили в палитру → удалить.</summary>
+    public event Action<FieldItemVM>? FieldDropped;
+
+    protected override void OnDragEnter(DragEventArgs e)
+    {
+        e.Effect = e.Data is not null && e.Data.GetDataPresent(typeof(FieldItemVM))
+            ? DragDropEffects.Move : DragDropEffects.None;
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        e.Effect = e.Data is not null && e.Data.GetDataPresent(typeof(FieldItemVM))
+            ? DragDropEffects.Move : DragDropEffects.None;
+    }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        if (e.Data?.GetData(typeof(FieldItemVM)) is FieldItemVM item)
+            FieldDropped?.Invoke(item);
+        e.Effect = DragDropEffects.None;
     }
 
     protected override void OnMouseLeave(EventArgs e)

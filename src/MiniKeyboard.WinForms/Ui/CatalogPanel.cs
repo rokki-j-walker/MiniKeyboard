@@ -1,4 +1,5 @@
 using MiniKeyboard.Protocol;
+using MiniKeyboard.Services;
 using MiniKeyboard.ViewModels;
 
 namespace MiniKeyboard.WinForms.Ui;
@@ -48,9 +49,21 @@ public sealed class CatalogPanel : Panel
                 Invalidate();
             }
         };
+        // смена языка → пересобрать заголовки групп
+        LangService.Changed += () => { _layoutKey = ""; if (IsHandleCreated) Invalidate(); };
     }
 
     public void ApplyTheme() { _layoutKey = ""; Invalidate(); }
+
+    /// <summary>При скролле Windows шлёт WM_PAINT только для новой полосы —
+    /// без полной перерисовки остаются «призраки» старого содержимого.</summary>
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        const int WM_HSCROLL = 0x0114, WM_VSCROLL = 0x0115, WM_MOUSEWHEEL = 0x020A;
+        if (m.Msg is WM_HSCROLL or WM_VSCROLL or WM_MOUSEWHEEL)
+            Invalidate(); // полный клиент — без призраков
+    }
 
     // ================= Раскладка =================
 
@@ -65,25 +78,25 @@ public sealed class CatalogPanel : Panel
         if (_vm.KeysVisible)
         {
             // модификаторы-чипсы рисуем как строки кнопок
-            AddGroupTitle("Модификаторы (для комбинаций):", ref y, capH);
+            AddGroupTitle(LangService.T("Модификаторы (для комбинаций):"), ref y, capH);
             AddButtonRow(new[] { "Ctrl", "Shift", "Alt", "Win", "R Ctrl", "R Shift", "R Alt", "R Win" }, ref y, w, modRow: true);
             y += 6;
 
             foreach (var g in _vm.FilteredKeyGroups)
             {
-                AddGroupTitle(g.Title, ref y, capH);
+                AddGroupTitle(LangService.T(g.Title), ref y, capH);
                 foreach (var row in g.Rows) AddButtonRow(row, ref y, w);
                 y += 6;
             }
         }
         else if (_vm.MediaVisible)
         {
-            AddGroupTitle("Медиа", ref y, capH);
+            AddGroupTitle(LangService.T("Медиа"), ref y, capH);
             AddButtonRow(_vm.MediaOrder, ref y, w, media: true);
         }
         else if (_vm.MouseVisible)
         {
-            AddGroupTitle("Мышь", ref y, capH);
+            AddGroupTitle(LangService.T("Мышь"), ref y, capH);
             AddButtonRow(_vm.MouseOrder, ref y, w, media: true);
         }
         else if (_vm.LedVisible)
@@ -111,25 +124,24 @@ public sealed class CatalogPanel : Panel
         const int gap = 4;
         int x = 0;
         var font = new Font(Font.FontFamily, 8.25f);
-        foreach (var item in items)
+        try
         {
-            int bw;
-            try
+            foreach (var item in items)
             {
                 var sz = TextRenderer.MeasureText(item, font, Size.Empty,
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                bw = Math.Max(38, sz.Width + 16);
-            }
-            finally { font.Dispose(); }
+                int bw = Math.Max(38, sz.Width + 16);
 
-            if (x + bw > width && x > 0)
-            {
-                y += btnH + gap;
-                x = 0;
+                if (x + bw > width && x > 0)
+                {
+                    y += btnH + gap;
+                    x = 0;
+                }
+                _buttons.Add((new Rectangle(x, y, bw, btnH), item, true));
+                x += bw + gap;
             }
-            _buttons.Add((new Rectangle(x, y, bw, btnH), item, true));
-            x += bw + gap;
         }
+        finally { font.Dispose(); }
         y += btnH + gap;
     }
 
@@ -140,7 +152,10 @@ public sealed class CatalogPanel : Panel
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Color.FromArgb(14, 22, 40));
-        g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
+
+        // ВАЖНО: без TranslateTransform! TextRenderer (GDI) не видит GDI+-трансформ,
+        // текст оставался бы на месте при скролле. Смещаем координаты вручную.
+        int ox = AutoScrollPosition.X, oy = AutoScrollPosition.Y;
 
         var key = $"{_vm.Category}|{_vm.KeyFilter}|{ClientSize.Width}|{_vm.SelectedInfoText}|{_vm.CurrentLayer}";
         if (key != _layoutKey)
@@ -167,7 +182,7 @@ public sealed class CatalogPanel : Panel
             foreach (var row in _rows)
             {
                 if (row.Title is null) continue;
-                var rect = new Rectangle(0, row.Y, ClientSize.Width, row.H);
+                var rect = new Rectangle(ox, row.Y + oy, ClientSize.Width, row.H);
                 bool isNote = row.Title.StartsWith("LED-режимы");
                 TextRenderer.DrawText(g, row.Title, isNote ? noteFont : titleFont, rect,
                     isNote ? text2 : section,
@@ -183,7 +198,8 @@ public sealed class CatalogPanel : Panel
         {
             for (int i = 0; i < _buttons.Count; i++)
             {
-                var (rect, value, _) = _buttons[i];
+                var (rect0, value, _) = _buttons[i];
+                var rect = new Rectangle(rect0.X + ox, rect0.Y + oy, rect0.Width, rect0.Height);
                 bool hover = i == _hoverIndex && canAssign;
                 bool modActive = IsModifier(value);
 
@@ -201,8 +217,6 @@ public sealed class CatalogPanel : Panel
             }
         }
         finally { btnFont.Dispose(); }
-
-        g.ResetTransform();
     }
 
     private bool IsModifier(string value) => value switch
