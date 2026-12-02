@@ -44,6 +44,21 @@ public partial class MainForm : Form
     private Panel _center = null!;
     private Panel _right = null!;
 
+    // левая колонка
+    private Label _lblProjects = null!;
+    private FlatButton _btnAddProj = null!;
+    private FlatButton _btnDelProj = null!;
+    private ProjectsList _projectsList = null!;
+    private CardPanel _passport = null!;
+    private Label _ppTitle = null!;
+    private readonly List<Label> _ppKeys = new();   // ключи паспорта («Шаблон:» …)
+    private readonly List<Label> _ppValues = new(); // значения паспорта
+    private Label _lblPalette = null!;
+    private PalettePanel _palette = null!;
+    private CardPanel _hotkeys = null!;
+    private Label _hkTitle = null!;
+    private Label _hkText = null!;
+
     // подвал
     private Panel _footer = null!;
     private Label _status = null!;
@@ -95,6 +110,7 @@ public partial class MainForm : Form
 
         BuildHeader();
         BuildBody();
+        BuildLeftColumn();
         BuildFooter();
         BuildOverlay();
         LayoutParts();
@@ -123,6 +139,7 @@ public partial class MainForm : Form
 
         ApplyTheme();
         ApplyLanguage();
+        UpdatePassport(); // первичное заполнение паспорта
     }
 
     // ================= Построение UI =================
@@ -226,6 +243,125 @@ public partial class MainForm : Form
         Controls.Add(_left);
         Controls.Add(_center);
         Controls.Add(_right);
+    }
+
+    private void BuildLeftColumn()
+    {
+        // ---- ПРОЕКТЫ ----
+        _lblProjects = MakeSectionLabel("ПРОЕКТЫ");
+        _btnAddProj = new FlatButton { Style = FlatButton.Variant.Default, Width = 34, Height = 34, Text = "＋" };
+        _btnAddProj.Click += (_, _) =>
+        {
+            if (_vm.AddProjectCommand.CanExecute(null)) _vm.AddProjectCommand.Execute(null);
+        };
+        _tip.SetToolTip(_btnAddProj, "Новый проект");
+        _btnDelProj = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 34, Text = "−" };
+        Bind(_btnDelProj, _vm.DeleteProjectCommand);
+        _tip.SetToolTip(_btnDelProj, "Удалить выбранный проект");
+
+        _projectsList = new ProjectsList();
+        _projectsList.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            if (_projectsList.SelectedItem is ProjectItemVM p) _vm.SelectedProjectItem = p;
+        };
+
+        // ---- ПАСПОРТ ----
+        _passport = new CardPanel();
+        _ppTitle = MakeSectionLabel("ПАСПОРТ");
+        _passport.Controls.Add(_ppTitle);
+        // как в WPF: ключи только у первых двух строк, остальные — на всю ширину
+        string[] ppKeys = { "Шаблон:", "Назначено:" };
+        foreach (var key in ppKeys)
+        {
+            var lbl = new Label
+            {
+                Text = key,
+                Font = _fontCaption,
+                AutoSize = true,
+                ForeColor = _themeUi.Get("B.TextSecondary"),
+                BackColor = Color.Transparent,
+            };
+            _passport.Controls.Add(lbl);
+            _ppKeys.Add(lbl);
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            var val = new Label
+            {
+                Text = "—",
+                Font = _fontCaption,
+                AutoSize = false,
+                AutoEllipsis = true,
+                ForeColor = _themeUi.Get("B.Text"),
+                BackColor = Color.Transparent,
+            };
+            _passport.Controls.Add(val);
+            _ppValues.Add(val);
+        }
+
+        // ---- ПАЛИТРА ----
+        _lblPalette = MakeSectionLabel("ПАЛИТРА");
+        _palette = new PalettePanel();
+        _palette.TileDoubleClicked += id => _vm.AddControlFromPalette(id);
+
+        // ---- ГОРЯЧИЕ КЛАВИШИ ----
+        _hotkeys = new CardPanel();
+        _hkTitle = MakeSectionLabel("ГОРЯЧИЕ КЛАВИШИ");
+        _hkText = new Label
+        {
+            Font = _fontCaption,
+            AutoSize = false,
+            ForeColor = _themeUi.Get("B.TextSecondary"),
+            BackColor = Color.Transparent,
+            Text = "Delete — удалить выбранное\n" +
+                   "Ctrl+клик — выбрать несколько\n" +
+                   "Ctrl+Z / Ctrl+Y — отмена / повтор\n" +
+                   "Колесо — масштаб сетки\n" +
+                   "СКМ — панорама поля\n" +
+                   "Двойной клик — добавить из палитры",
+        };
+        _hotkeys.Controls.Add(_hkTitle);
+        _hotkeys.Controls.Add(_hkText);
+
+        _left.Controls.AddRange(new Control[]
+        {
+            _lblProjects, _btnAddProj, _btnDelProj, _projectsList,
+            _passport, _lblPalette, _palette, _hotkeys,
+        });
+
+        // подписки на коллекции VM
+        _vm.Projects.CollectionChanged += (_, _) => RefreshProjects();
+        _vm.Palette.CollectionChanged += (_, _) => _palette.SetItems(_vm.Palette);
+        RefreshProjects();
+        _palette.SetItems(_vm.Palette);
+
+        // DnD-приёмник: перетащили из палитры в пустое место списка = нечего (палитра — источник)
+        _left.AllowDrop = false;
+    }
+
+    private Label MakeSectionLabel(string text) => new()
+    {
+        Text = text,
+        Font = _fontSection,
+        AutoSize = true,
+        ForeColor = _themeUi.Get("B.Text"),
+        BackColor = Color.Transparent,
+    };
+
+    private void RefreshProjects()
+    {
+        _syncing = true;
+        try
+        {
+            _projectsList.BeginUpdate();
+            _projectsList.Items.Clear();
+            foreach (var p in _vm.Projects) _projectsList.Items.Add(p);
+            if (_vm.SelectedProjectItem is not null)
+                _projectsList.SelectedItem = _vm.SelectedProjectItem;
+            _projectsList.EndUpdate();
+        }
+        finally { _syncing = false; }
     }
 
     private void BuildFooter()
@@ -342,6 +478,70 @@ public partial class MainForm : Form
         LayoutHeader(w);
         LayoutFooter(w);
         LayoutOverlay();
+        LayoutLeft();
+    }
+
+    /// <summary>Левая колонка сверху вниз: ПРОЕКТЫ → список → ПАСПОРТ → ПАЛИТРА → плитки → ГОРЯЧИЕ КЛАВИШИ.</summary>
+    private void LayoutLeft()
+    {
+        if (_projectsList is null) return;
+        int w = _left.ClientSize.Width;
+        int h = _left.ClientSize.Height;
+        if (w < 40 || h < 300) return;
+
+        int y = 0;
+        _lblProjects.Location = new Point(0, y); y += _lblProjects.Height + 6;
+        _btnAddProj.Location = new Point(0, y);
+        _btnDelProj.Location = new Point(40, y);
+        y += 34 + 10;
+        int listTop = y;
+
+        // снизу вверх: горячие клавиши → плитки палитры → подпись ПАЛИТРА
+        int hkH = 245;
+        int hkY = h - hkH;
+        _hotkeys.SetBounds(0, hkY, w, hkH);
+        _hkTitle.Location = new Point(10, 8);
+        _hkText.SetBounds(10, 8 + _hkTitle.Height + 4, w - 20, hkH - _hkTitle.Height - 20);
+
+        const int palH = 100;
+        int palTop = hkY - 8 - palH;
+        _palette.SetBounds(0, palTop, w, palH);
+        int palLabelH = _lblPalette.Height;
+        _lblPalette.Location = new Point(0, palTop - 6 - palLabelH);
+
+        // паспорт — фиксирован над подписью палитры
+        int ppH = 150;
+        int ppY = _lblPalette.Top - 8 - ppH;
+        _passport.SetBounds(0, ppY, w, ppH);
+        LayoutPassport();
+
+        // список проектов растёт между кнопками и паспортом
+        int listH = Math.Max(60, ppY - 8 - listTop);
+        _projectsList.SetBounds(0, listTop, w, listH);
+    }
+
+    /// <summary>Раскладка паспорта: заголовок; 2 строки «ключ+значение»; 4 строки на всю ширину.</summary>
+    private void LayoutPassport()
+    {
+        int pad = 10;
+        int w = _passport.ClientSize.Width;
+        _ppTitle.Location = new Point(pad, 8);
+        int y = 8 + _ppTitle.Height + 6;
+        int rowH = 16;
+
+        // строки 0-1: ключ слева, значение справа
+        for (int i = 0; i < _ppKeys.Count; i++)
+        {
+            _ppKeys[i].Location = new Point(pad, y);
+            _ppValues[i].SetBounds(pad + 76, y, w - pad - 76 - pad, rowH);
+            y += rowH + 2;
+        }
+        // строки 2-5: на всю ширину
+        for (int i = _ppKeys.Count; i < _ppValues.Count; i++)
+        {
+            _ppValues[i].SetBounds(pad, y, w - 2 * pad, rowH);
+            y += rowH + 2;
+        }
     }
 
     private void LayoutHeader(int w)
@@ -459,7 +659,36 @@ public partial class MainForm : Form
             case nameof(MainViewModel.ShowHistory):
                 UpdateOverlay();
                 break;
+            case nameof(MainViewModel.PassportTemplateName):
+            case nameof(MainViewModel.PassportAssignedText):
+            case nameof(MainViewModel.PassportLayers):
+            case nameof(MainViewModel.PassportBinding):
+            case nameof(MainViewModel.PassportUpdated):
+            case nameof(MainViewModel.PassportSnapshots):
+                UpdatePassport();
+                break;
+            case nameof(MainViewModel.SelectedProjectItem):
+                _syncing = true;
+                try
+                {
+                    if (_vm.SelectedProjectItem is not null)
+                        _projectsList.SelectedItem = _vm.SelectedProjectItem;
+                }
+                finally { _syncing = false; }
+                break;
         }
+    }
+
+    private void UpdatePassport()
+    {
+        if (_ppValues.Count < 6) return;
+        _ppValues[0].Text = _vm.PassportTemplateName;
+        _ppValues[1].Text = _vm.PassportAssignedText;
+        _ppValues[2].Text = _vm.PassportLayers;
+        _ppValues[3].Text = _vm.PassportBinding;
+        _ppValues[4].Text = _vm.PassportUpdated;
+        _ppValues[5].Text = _vm.PassportSnapshots > 0 ? _vm.PassportSnapshots.ToString() : "—";
+        LayoutPassport();
     }
 
     private void UpdateOverlay()
@@ -550,6 +779,19 @@ public partial class MainForm : Form
 
         _statusDot.Invalidate();
         _themeUi.NotifyApplied(); // перерисовать FlatButton
+
+        // левая колонка
+        _lblProjects.ForeColor = _themeUi.Get("B.Text");
+        _lblPalette.ForeColor = _themeUi.Get("B.Text");
+        _ppTitle.ForeColor = _themeUi.Get("B.Text");
+        _hkTitle.ForeColor = _themeUi.Get("B.Text");
+        _hkText.ForeColor = _themeUi.Get("B.TextSecondary");
+        foreach (var k in _ppKeys) k.ForeColor = _themeUi.Get("B.TextSecondary");
+        foreach (var v in _ppValues) v.ForeColor = _themeUi.Get("B.Text");
+        _projectsList.ApplyTheme();
+        _palette.ApplyTheme();
+        _passport.Invalidate();
+        _hotkeys.Invalidate();
 
         foreach (var (ctrl, back, fore) in _themed)
         {

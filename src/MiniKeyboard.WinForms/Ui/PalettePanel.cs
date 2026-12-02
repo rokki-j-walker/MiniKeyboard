@@ -1,0 +1,158 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using MiniKeyboard.ViewModels;
+
+namespace MiniKeyboard.WinForms.Ui;
+
+/// <summary>
+/// Палитра элементов (owner-draw): плитки 76×76, InField → полупрозрачность,
+/// двойной клик — добавить в поле, перетаскивание — источник DnD (DoDragDrop).
+/// </summary>
+public sealed class PalettePanel : Panel
+{
+    private const int Tile = 76;
+    private const int Gap = 6;
+
+    private IReadOnlyList<PaletteItemVM> _items = Array.Empty<PaletteItemVM>();
+    private int _hover = -1;
+    private Point _dragStart;
+    private bool _dragPending;
+
+    /// <summary>Двойной клик по плитке → добавить элемент (id из Def.Id).</summary>
+    public event Action<string>? TileDoubleClicked;
+
+    public PalettePanel()
+    {
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        BackColor = Color.Transparent;
+        AllowDrop = true;
+    }
+
+    public void SetItems(IReadOnlyList<PaletteItemVM> items)
+    {
+        // отписаться от старых
+        foreach (var old in _items) old.PropertyChanged -= OnItemChanged;
+        _items = items;
+        foreach (var it in _items) it.PropertyChanged += OnItemChanged;
+        Invalidate();
+    }
+
+    private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PaletteItemVM.InField)) Invalidate();
+    }
+
+    public void ApplyTheme() => Invalidate();
+
+    private Rectangle TileRect(int index)
+    {
+        int perRow = Math.Max(1, (Width - 4) / (Tile + Gap));
+        int col = index % perRow, row = index / perRow;
+        return new Rectangle(2 + col * (Tile + Gap), 2 + row * (Tile + Gap), Tile, Tile);
+    }
+
+    private int TileAt(Point p)
+    {
+        for (int i = 0; i < _items.Count; i++)
+            if (TileRect(i).Contains(p)) return i;
+        return -1;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var t = WinFormsThemeService.Current;
+        var surfaceAlt = t?.Get("B.SurfaceAlt") ?? Color.FromArgb(28, 41, 71);
+        var outline = t?.Get("B.Outline") ?? Color.FromArgb(42, 59, 92);
+        var text = t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247);
+
+        for (int i = 0; i < _items.Count; i++)
+        {
+            var r = TileRect(i);
+            var item = _items[i];
+            float alpha = item.InField ? 0.4f : 1f;
+
+            using var bg = new SolidBrush(Blend(surfaceAlt, BackColor, alpha));
+            using var pen = new Pen(Blend(outline, BackColor, alpha));
+            using var path = CardPanel.RoundedRect(r, 6);
+            g.FillPath(bg, path);
+            g.DrawPath(pen, path);
+
+            if (i == _hover && !item.InField)
+            {
+                using var hoverPen = new Pen(t?.Get("B.Primary") ?? Color.FromArgb(59, 130, 246));
+                g.DrawPath(hoverPen, path);
+            }
+
+            var textRect = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
+            var font = new Font(Font.FontFamily, 9f);
+            try
+            {
+                TextRenderer.DrawText(g, item.Display, font, textRect, Blend(text, BackColor, alpha),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            }
+            finally { font.Dispose(); }
+        }
+    }
+
+    private static Color Blend(Color over, Color under, float alpha)
+    {
+        if (alpha >= 1f) return over;
+        return Color.FromArgb(
+            (int)(over.R * alpha + under.R * (1 - alpha)),
+            (int)(over.G * alpha + under.G * (1 - alpha)),
+            (int)(over.B * alpha + under.B * (1 - alpha)));
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int idx = TileAt(e.Location);
+        if (idx != _hover) { _hover = idx; Invalidate(); }
+
+        // старт перетаскивания после порога
+        if (_dragPending && e.Button == MouseButtons.Left)
+        {
+            var delta = SystemInformation.DragSize;
+            if (Math.Abs(e.X - _dragStart.X) >= delta.Width / 2 ||
+                Math.Abs(e.Y - _dragStart.Y) >= delta.Height / 2)
+            {
+                _dragPending = false;
+                if (idx >= 0 && !_items[idx].InField)
+                    DoDragDrop(_items[idx], DragDropEffects.Copy);
+            }
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left)
+        {
+            _dragStart = e.Location;
+            _dragPending = TileAt(e.Location) >= 0;
+        }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        _dragPending = false;
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        int idx = TileAt(e.Location);
+        if (idx >= 0) TileDoubleClicked?.Invoke(_items[idx].Def.Id);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hover = -1;
+        Invalidate();
+    }
+}
