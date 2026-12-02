@@ -259,6 +259,7 @@ public sealed class MainViewModel : ObservableObject
 
         ReloadProjectsList();
         RefreshDevices();
+        InitZoom(); // MK-29: масштаб из настроек (не из проекта)
 
         // открываем последний проект (иначе первый)
         var last = Storage.Settings.LastProject;
@@ -386,6 +387,51 @@ public sealed class MainViewModel : ObservableObject
     public string[] GridPresetList => GridPresets;
     public int GridCols => _current?.GridCols ?? 4;
     public int GridRows => _current?.GridRows ?? 4;
+
+    // ---------- MK-29: масштаб — чисто визуальный, проект не меняется ----------
+
+    /// <summary>Уровни масштаба (тики ползунка 0–7).</summary>
+    public static readonly double[] ZoomLevels = { 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 3.0 };
+
+    private double _fieldZoom = 1.0;
+
+    /// <summary>Масштаб отображения поля (0.5–3.0); в JSON проекта не пишется.</summary>
+    public double FieldZoom => _fieldZoom;
+
+    /// <summary>Текст масштаба для ползунка («100%»).</summary>
+    public string ZoomPercent => $"{(int)Math.Round(_fieldZoom * 100)}%";
+
+    /// <summary>Индекс масштаба для ползунка/колеса (0–7): меняет только отображение.</summary>
+    public int ZoomIndex
+    {
+        get
+        {
+            int idx = Array.FindIndex(ZoomLevels, z => Math.Abs(z - _fieldZoom) < 0.001);
+            return idx >= 0 ? idx : 3;
+        }
+        set
+        {
+            value = Math.Clamp(value, 0, ZoomLevels.Length - 1);
+            double z = ZoomLevels[value];
+            if (Math.Abs(z - _fieldZoom) < 0.001) return;
+            _fieldZoom = z;
+            Storage.Settings.FieldZoom = z;
+            Storage.SaveSettings();
+            Raise(nameof(ZoomIndex));
+            Raise(nameof(FieldZoom));
+            Raise(nameof(ZoomPercent));
+        }
+    }
+
+    /// <summary>Восстановить масштаб из настроек при загрузке VM.</summary>
+    public void InitZoom()
+    {
+        double z = Storage.Settings.FieldZoom;
+        _fieldZoom = ZoomLevels.Contains(z) ? z : 1.0;
+        Raise(nameof(ZoomIndex));
+        Raise(nameof(FieldZoom));
+        Raise(nameof(ZoomPercent));
+    }
 
     public string SelectedGridPreset
     {

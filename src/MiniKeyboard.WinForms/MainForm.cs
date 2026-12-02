@@ -505,17 +505,19 @@ public partial class MainForm : Form
 
         _center.Controls.AddRange(new Control[] { _lblLayer, _btnClearLayer, _dirtyBadge });
 
-        // ---- строка сетки ----
-        _lblGrid = MakeSectionLabel("Сетка:");
+        // ---- строка масштаба (MK-29: ползунок = зум, не размер сетки) ----
+        _lblGrid = MakeSectionLabel("Масштаб:");
         _lblGrid.Font = Font;
         _gridSlider = new FlatSlider { Width = 240 };
+        _tip.SetToolTip(_gridSlider, "Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю");
         _gridSlider.ValueChanged += () =>
         {
+            // MK-29: ползунок = масштаб отображения (проект не меняется)
             _syncing = true;
-            try { _vm.GridPresetIndex = _gridSlider.Value; }
+            try { _vm.ZoomIndex = _gridSlider.Value; }
             finally { _syncing = false; }
-            _gridValue.Text = _vm.SelectedGridPreset;
-            _field.Recalculate();
+            _gridValue.Text = _vm.ZoomPercent;
+            _field?.Recalculate();
         };
         _gridValue = new Label
         {
@@ -523,7 +525,7 @@ public partial class MainForm : Form
             AutoSize = true,
             ForeColor = _themeUi.Get("B.Text"),
             BackColor = Color.Transparent,
-            Text = _vm.SelectedGridPreset,
+            Text = _vm.ZoomPercent,
         };
         _center.Controls.AddRange(new Control[] { _lblGrid, _gridSlider, _gridValue });
 
@@ -1279,10 +1281,12 @@ public partial class MainForm : Form
                 break;
             case nameof(MainViewModel.GridPresetIndex):
             case nameof(MainViewModel.SelectedGridPreset):
+            case nameof(MainViewModel.ZoomIndex): // MK-29
+            case nameof(MainViewModel.ZoomPercent):
                 _syncing = true;
-                try { _gridSlider.Value = _vm.GridPresetIndex; }
+                try { _gridSlider.Value = _vm.ZoomIndex; }
                 finally { _syncing = false; }
-                _gridValue.Text = _vm.SelectedGridPreset;
+                _gridValue.Text = _vm.ZoomPercent;
                 _field?.Recalculate();
                 break;
             case nameof(MainViewModel.SelectedInfoText):

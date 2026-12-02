@@ -46,6 +46,28 @@ public sealed class FieldCanvas : Panel
         DragDrop += HandleDrop; // WinForms: OnDrop не переопределяется — это событие
         _tip.Active = true;
         Disposed += (_, _) => _tip.Dispose();
+
+        // MK-29: размер сетки проекта — отдельно от масштаба (контекстное меню поля)
+        BuildGridMenu();
+    }
+
+    private void BuildGridMenu()
+    {
+        var menu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
+        var sizeItem = new ToolStripMenuItem("Размер сетки") { Enabled = false };
+        menu.Items.Add(sizeItem);
+        foreach (var preset in MainViewModel.GridPresets)
+        {
+            var item = preset;
+            var mi = new ToolStripMenuItem(item);
+            mi.Click += (_, _) =>
+            {
+                _vm.SelectedGridPreset = item; // единственное место, где меняется GridCols/Rows
+                Recalculate();
+            };
+            menu.Items.Add(mi);
+        }
+        ContextMenuStrip = menu;
     }
 
     private void Subscribe(FieldItemVM item) => item.PropertyChanged += OnItemPropertyChanged;
@@ -70,13 +92,15 @@ public sealed class FieldCanvas : Panel
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.GridCols) or nameof(MainViewModel.GridRows) or
-            nameof(MainViewModel.CurrentLayer) or nameof(MainViewModel.IsProjectLoaded))
+            nameof(MainViewModel.CurrentLayer) or nameof(MainViewModel.IsProjectLoaded) or
+            nameof(MainViewModel.FieldZoom)) // MK-29: масштаб изменился — пересчитать клетку
         {
             UpdateScroll();
             Invalidate();
         }
         else if (e.PropertyName is nameof(MainViewModel.SelectedInfoText) or
-                 nameof(MainViewModel.SelectedActionText))
+                 nameof(MainViewModel.SelectedActionText) or
+                 nameof(MainViewModel.SelectedTriggerId)) // MK-12
         {
             Invalidate(); // перерисовать действие в карточке
         }
@@ -84,14 +108,14 @@ public sealed class FieldCanvas : Panel
 
     // ================= Геометрия =================
 
-    /// <summary>Размер ячейки: вписывается в вьюпорт, но не меньше MinCell (дальше скролл).</summary>
+    /// <summary>Размер ячейки: вписывается в вьюпорт, но не меньше MinCell (дальше скролл); × масштаб (MK-29).</summary>
     private void RecalcCell()
     {
         int cols = Math.Max(1, _vm.GridCols), rows = Math.Max(1, _vm.GridRows);
         double availW = Math.Max(100, ClientSize.Width - Pad * 2);
         double availH = Math.Max(100, ClientSize.Height - Pad * 2);
         double fit = Math.Min(availW / cols, availH / rows);
-        _cell = Math.Max(MinCell, fit);
+        _cell = Math.Max(MinCell, fit) * _vm.FieldZoom;
     }
 
     private void UpdateScroll()
@@ -495,9 +519,9 @@ public sealed class FieldCanvas : Panel
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
-        // колесо меняет масштаб сетки, не скроллит (скролл — полосами/панорамой)
+        // колесо меняет МАСШТАБ (не размер сетки — MK-29), не скроллит (скролл — полосами/панорамой)
         int step = e.Delta > 0 ? 1 : -1;
-        _vm.GridPresetIndex = Math.Clamp(_vm.GridPresetIndex + step, 0, 7);
+        _vm.ZoomIndex = Math.Clamp(_vm.ZoomIndex + step, 0, 7);
         Invalidate();
     }
 

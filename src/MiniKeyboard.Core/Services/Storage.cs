@@ -12,6 +12,8 @@ public sealed class AppSettings
     public string? LastProject { get; set; }
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "ru";
+    /// <summary>Масштаб поля (MK-29): UI-настройка, в проект не пишется.</summary>
+    public double FieldZoom { get; set; } = 1.0;
 }
 
 /// <summary>
