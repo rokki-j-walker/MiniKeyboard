@@ -63,6 +63,16 @@ public partial class MainForm : Form
     private Panel _footer = null!;
     private Label _status = null!;
 
+    // центр: слои + сетка + поле
+    private Label _lblLayer = null!;
+    private readonly ChipButton[] _layerChips = new ChipButton[3];
+    private FlatButton _btnClearLayer = null!;
+    private Label _dirtyBadge = null!;
+    private Label _lblGrid = null!;
+    private FlatSlider _gridSlider = null!;
+    private Label _gridValue = null!;
+    private FieldCanvas _field = null!;
+
     // оверлей
     private Panel _overlay = null!;
     private Panel _card = null!;
@@ -111,6 +121,7 @@ public partial class MainForm : Form
         BuildHeader();
         BuildBody();
         BuildLeftColumn();
+        BuildCenter();
         BuildFooter();
         BuildOverlay();
         LayoutParts();
@@ -364,6 +375,80 @@ public partial class MainForm : Form
         finally { _syncing = false; }
     }
 
+    private void BuildCenter()
+    {
+        // ---- строка слоёв ----
+        _lblLayer = MakeSectionLabel("Слой:");
+        _lblLayer.Font = Font;
+        for (int i = 0; i < 3; i++)
+        {
+            int layer = i + 1;
+            var chip = new ChipButton { Width = 76, Height = 28, Text = $"Layer {layer}", Font = Font };
+            chip.Click += (_, _) =>
+            {
+                if (_vm.SetLayerCommand.CanExecute(layer)) _vm.SetLayerCommand.Execute(layer);
+                SyncLayerChips();
+            };
+            _layerChips[i] = chip;
+            _center.Controls.Add(chip);
+        }
+        _btnClearLayer = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "✕ Очистить слой", Height = 28, Width = 130, Font = Font };
+        Bind(_btnClearLayer, _vm.ClearLayerCommand);
+        _tip.SetToolTip(_btnClearLayer, "Удалить все назначения текущего слоя");
+
+        _dirtyBadge = new Label
+        {
+            Font = _fontCaption,
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.Warning"),
+            BackColor = Color.Transparent,
+            Text = "",
+        };
+
+        _center.Controls.AddRange(new Control[] { _lblLayer, _btnClearLayer, _dirtyBadge });
+
+        // ---- строка сетки ----
+        _lblGrid = MakeSectionLabel("Сетка:");
+        _lblGrid.Font = Font;
+        _gridSlider = new FlatSlider { Width = 240 };
+        _gridSlider.ValueChanged += () =>
+        {
+            _syncing = true;
+            try { _vm.GridPresetIndex = _gridSlider.Value; }
+            finally { _syncing = false; }
+            _gridValue.Text = _vm.SelectedGridPreset;
+            _field.Recalculate();
+        };
+        _gridValue = new Label
+        {
+            Font = Font,
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = Color.Transparent,
+            Text = _vm.SelectedGridPreset,
+        };
+        _center.Controls.AddRange(new Control[] { _lblGrid, _gridSlider, _gridValue });
+
+        // ---- поле ----
+        _field = new FieldCanvas(_vm);
+        _center.Controls.Add(_field);
+
+        SyncLayerChips();
+    }
+
+    private void SyncLayerChips()
+    {
+        _syncing = true;
+        try
+        {
+            _layerChips[0].Checked = _vm.IsLayer1;
+            _layerChips[1].Checked = _vm.IsLayer2;
+            _layerChips[2].Checked = _vm.IsLayer3;
+            foreach (var c in _layerChips) c.Invalidate();
+        }
+        finally { _syncing = false; }
+    }
+
     private void BuildFooter()
     {
         _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
@@ -479,6 +564,40 @@ public partial class MainForm : Form
         LayoutFooter(w);
         LayoutOverlay();
         LayoutLeft();
+        LayoutCenter();
+    }
+
+    /// <summary>Центр: строка слоёв → строка сетки → поле (растёт).</summary>
+    private void LayoutCenter()
+    {
+        if (_field is null) return;
+        int w = _center.ClientSize.Width;
+        int h = _center.ClientSize.Height;
+        if (w < 60 || h < 120) return;
+
+        int y = 0;
+        // строка слоёв
+        _lblLayer.Location = new Point(0, y + 5);
+        int x = _lblLayer.Right + 8;
+        foreach (var chip in _layerChips)
+        {
+            chip.Location = new Point(x, y);
+            x += chip.Width + 6;
+        }
+        // кнопка — к правому краю, бейдж слева от неё
+        _btnClearLayer.Location = new Point(Math.Max(x, w - _btnClearLayer.Width), y);
+        _dirtyBadge.Location = new Point(Math.Max(x, _btnClearLayer.Left - 8 - _dirtyBadge.Width), y + 6);
+        y += 34 + 8;
+
+        // строка сетки
+        _lblGrid.Location = new Point(0, y + 3);
+        _gridSlider.Location = new Point(_lblGrid.Right + 10, y);
+        _gridValue.Location = new Point(Math.Min(_gridSlider.Right + 14, w - 60), y + 3);
+        y += 30 + 8;
+
+        // поле
+        _field.SetBounds(0, y, w, h - y);
+        _field.Recalculate();
     }
 
     /// <summary>Левая колонка сверху вниз: ПРОЕКТЫ → список → ПАСПОРТ → ПАЛИТРА → плитки → ГОРЯЧИЕ КЛАВИШИ.</summary>
@@ -676,6 +795,23 @@ public partial class MainForm : Form
                 }
                 finally { _syncing = false; }
                 break;
+            case nameof(MainViewModel.IsLayer1):
+            case nameof(MainViewModel.IsLayer2):
+            case nameof(MainViewModel.IsLayer3):
+                SyncLayerChips();
+                break;
+            case nameof(MainViewModel.DirtyBadgeText):
+                _dirtyBadge.Text = _vm.DirtyBadgeText;
+                LayoutCenter(); // ширина бейджа изменилась — пересчитать позиции
+                break;
+            case nameof(MainViewModel.GridPresetIndex):
+            case nameof(MainViewModel.SelectedGridPreset):
+                _syncing = true;
+                try { _gridSlider.Value = _vm.GridPresetIndex; }
+                finally { _syncing = false; }
+                _gridValue.Text = _vm.SelectedGridPreset;
+                _field?.Recalculate();
+                break;
         }
     }
 
@@ -792,6 +928,14 @@ public partial class MainForm : Form
         _palette.ApplyTheme();
         _passport.Invalidate();
         _hotkeys.Invalidate();
+
+        // центр
+        _lblLayer.ForeColor = _themeUi.Get("B.Text");
+        _lblGrid.ForeColor = _themeUi.Get("B.Text");
+        _gridValue.ForeColor = _themeUi.Get("B.Text");
+        _dirtyBadge.ForeColor = _themeUi.Get("B.Warning");
+        _field.Invalidate();
+        foreach (var c in _layerChips) c.Invalidate();
 
         foreach (var (ctrl, back, fore) in _themed)
         {
