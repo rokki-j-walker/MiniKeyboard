@@ -1,3 +1,4 @@
+using MiniKeyboard.Abstractions;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -9,7 +10,7 @@ namespace MiniKeyboard.Services;
 ///  • Raw Input (клавиатура/мышь) с фильтром по VID устройства — нажатия кнопок.
 /// Ничего не пишет в устройство, только читает. Разбор Raw Input — в <see cref="RawInputParser"/>.
 /// </summary>
-public sealed class ObserverService : IDisposable
+public sealed class ObserverService : IObserverService, IDisposable
 {
     private const string DeviceHw = "VID_1189&PID_8890";
     private const string ConsumerHw = "MI_02&COL02";

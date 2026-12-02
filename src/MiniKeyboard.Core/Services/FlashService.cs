@@ -1,3 +1,4 @@
+using MiniKeyboard.Abstractions;
 using MiniKeyboard.Models;
 using MiniKeyboard.Protocol;
 
@@ -16,12 +17,12 @@ public sealed class FlashOutcome
 /// План и выполнение обходят один и тот же <see cref="BuildOperations"/> (MK-03),
 /// поэтому число отчётов в плане совпадает с фактом.
 /// </summary>
-public sealed class FlashService
+public sealed class FlashService : IFlashService
 {
-    private readonly DeviceService _device;
+    private readonly IDeviceService _device;
     private const int DelayMs = 12;
 
-    public FlashService(DeviceService device) => _device = device;
+    public FlashService(IDeviceService device) => _device = device;
 
     /// <summary>Одно действие заливки. <c>Packets == null</c> → пропуск с причиной.</summary>
     private sealed record FlashOp(

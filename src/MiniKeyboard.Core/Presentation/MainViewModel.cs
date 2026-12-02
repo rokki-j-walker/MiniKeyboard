@@ -134,9 +134,10 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly IUiDispatcher _dispatcher;
     private readonly IThemeService _theme;
-    private readonly DeviceService _device = new();
-    private readonly FlashService _flash;
-    private readonly ObserverService _observer = new();
+    private readonly IStorage _storage;          // MK-22: DI, в тестах — fake
+    private readonly IDeviceService _device;     // MK-22
+    private readonly IFlashService _flash;       // MK-22
+    private readonly IObserverService _observer; // MK-22
     private readonly List<DeviceTemplate> _templates;
     private readonly DeviceTemplate _noTemplate = new() { Id = "", Name = "— Без шаблона —" };
     private List<DeviceTemplate>? _newTemplates;
@@ -204,16 +205,22 @@ public sealed class MainViewModel : ObservableObject
     public const string NewButtonTile = "__new_button__";
     public const string NewEncoderTile = "__new_encoder__";
 
-    public MainViewModel(IUiDispatcher dispatcher, IThemeService theme)
+    /// <summary>DI-конструктор (MK-22): по умолчанию — реальные сервисы; в тестах подменяются fake.</summary>
+    public MainViewModel(IUiDispatcher dispatcher, IThemeService theme,
+        IStorage? storage = null, IDeviceService? device = null,
+        IFlashService? flash = null, IObserverService? observer = null)
     {
         _dispatcher = dispatcher;
         _theme = theme;
-        _templates = Storage.LoadTemplates();
-        _flash = new FlashService(_device);
+        _storage = storage ?? FileStorageAdapter.Instance;
+        _device = device ?? new DeviceService();
+        _observer = observer ?? new ObserverService();
+        _flash = flash ?? new FlashService(_device);
+        _templates = _storage.LoadTemplates();
 
         _device.Log += line => RunOnUi(() =>
         {
-            Storage.Log(line);
+            _storage.Log(line);
             StatusLine = line;
         });
         _device.ConnectionChanged += ok => RunOnUi(() =>
@@ -268,7 +275,7 @@ public sealed class MainViewModel : ObservableObject
         InitZoom(); // MK-29: масштаб из настроек (не из проекта)
 
         // открываем последний проект (иначе первый)
-        var last = Storage.Settings.LastProject;
+        var last = _storage.Settings.LastProject;
         if (last is not null && _projects.Any(p => string.Equals(p.Name, last, StringComparison.OrdinalIgnoreCase)))
             LoadProject(last);
         else if (_projects.Count > 0)
@@ -339,10 +346,10 @@ public sealed class MainViewModel : ObservableObject
             {
                 _device.SelectDevice(value.Path);
                 // MK-16: выбор переживает перезапуск
-                if (!string.Equals(Storage.Settings.SelectedDevicePath, value.Path, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(_storage.Settings.SelectedDevicePath, value.Path, StringComparison.OrdinalIgnoreCase))
                 {
-                    Storage.Settings.SelectedDevicePath = value.Path;
-                    Storage.SaveSettings();
+                    _storage.Settings.SelectedDevicePath = value.Path;
+                    _storage.SaveSettings();
                 }
             }
             Raise(nameof(PassportBinding)); // индикация несовпадения привязки (MK-16)
@@ -376,8 +383,8 @@ public sealed class MainViewModel : ObservableObject
         var serial = _current?.Binding.Serial;
         if (!string.IsNullOrWhiteSpace(serial))
             sel = list.FirstOrDefault(d => string.Equals(d.Serial, serial, StringComparison.OrdinalIgnoreCase));
-        if (sel is null && !string.IsNullOrWhiteSpace(Storage.Settings.SelectedDevicePath))
-            sel = list.FirstOrDefault(d => string.Equals(d.Path, Storage.Settings.SelectedDevicePath, StringComparison.OrdinalIgnoreCase));
+        if (sel is null && !string.IsNullOrWhiteSpace(_storage.Settings.SelectedDevicePath))
+            sel = list.FirstOrDefault(d => string.Equals(d.Path, _storage.Settings.SelectedDevicePath, StringComparison.OrdinalIgnoreCase));
         if (sel is null && _selectedDevice is not null)
             sel = list.FirstOrDefault(d => string.Equals(d.Path, _selectedDevice.Path, StringComparison.OrdinalIgnoreCase));
         sel ??= list.FirstOrDefault();
@@ -400,7 +407,7 @@ public sealed class MainViewModel : ObservableObject
     public void ReloadTemplates()
     {
         _templates.Clear();
-        _templates.AddRange(Storage.LoadTemplates());
+        _templates.AddRange(_storage.LoadTemplates());
         _newTemplates = null;
         Raise(nameof(NewTemplates));
         Raise(nameof(PassportTemplateName));
@@ -458,8 +465,8 @@ public sealed class MainViewModel : ObservableObject
             double z = ZoomLevels[value];
             if (Math.Abs(z - _fieldZoom) < 0.001) return;
             _fieldZoom = z;
-            Storage.Settings.FieldZoom = z;
-            Storage.SaveSettings();
+            _storage.Settings.FieldZoom = z;
+            _storage.SaveSettings();
             Raise(nameof(ZoomIndex));
             Raise(nameof(FieldZoom));
             Raise(nameof(ZoomPercent));
@@ -469,7 +476,7 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Восстановить масштаб из настроек при загрузке VM.</summary>
     public void InitZoom()
     {
-        double z = Storage.Settings.FieldZoom;
+        double z = _storage.Settings.FieldZoom;
         _fieldZoom = ZoomLevels.Contains(z) ? z : 1.0;
         Raise(nameof(ZoomIndex));
         Raise(nameof(FieldZoom));
@@ -520,7 +527,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void ReloadProjectsList()
     {
-        _projects = Storage.LoadProjects();
+        _projects = _storage.LoadProjects();
         Projects.Clear();
         foreach (var p in _projects)
         {
@@ -532,8 +539,8 @@ public sealed class MainViewModel : ObservableObject
 
     private void LoadProject(string name)
     {
-        var draft = Storage.LoadDraft(name);
-        var project = draft ?? Storage.Load(name);
+        var draft = _storage.LoadDraft(name);
+        var project = draft ?? _storage.Load(name);
         if (project is null) return;
 
         _current = project;
@@ -544,7 +551,7 @@ public sealed class MainViewModel : ObservableObject
         _extraSelected.Clear();
         _undo.Clear();
         _redo.Clear();
-        _lastState = Storage.SerializeProject(project);
+        _lastState = _storage.SerializeProject(project);
         _selectedProjectItem = Projects.FirstOrDefault(
             p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         Raise(nameof(SelectedProjectItem));
@@ -662,7 +669,7 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = "Привязка по серийнику снята";
     }
 
-    public int PassportSnapshots => _current is null ? 0 : Storage.ListSnapshots(_current.Name).Count;
+    public int PassportSnapshots => _current is null ? 0 : _storage.ListSnapshots(_current.Name).Count;
 
     // ---------- Выбор / слои ----------
 
@@ -847,7 +854,7 @@ public sealed class MainViewModel : ObservableObject
         if (_isFlashing) { StatusLine = "Идёт заливка — LED-команда не отправлена"; return; } // MK-02
         if (!_device.IsConnected) { StatusLine = "Нет подключения — LED-команда не отправлена"; return; }
         var outcome = _flash.SendLed(_currentLayer, mode);
-        foreach (var l in outcome.Lines) Storage.Log(l);
+        foreach (var l in outcome.Lines) _storage.Log(l);
         StatusLine = outcome.Lines[^1];
     }
 
@@ -884,7 +891,7 @@ public sealed class MainViewModel : ObservableObject
         _lastObsLabel = label;
         string catRu = cat switch { "media" => "Медиа", "key" => "Клавиша", "mouse" => "Мышь", _ => cat };
         _observedLine = $"{catRu}: {label} ({code})";
-        Storage.Log($"Наблюдение: {catRu} {label} ({code})");
+        _storage.Log($"Наблюдение: {catRu} {label} ({code})");
         Raise(nameof(ObservedLine));
         Raise(nameof(ObservedVerdict));
     }
@@ -1264,7 +1271,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 // MK-06: поле физически переполнено — дубль не развести, честно логируем
                 taken.Add((c.Col, c.Row));
-                Storage.Log($"EnsureNoOverlaps: нет свободной ячейки для «{c.Label}» ({_current.Controls.Count} элементов на {cols}×{rows}) — увеличьте сетку");
+                _storage.Log($"EnsureNoOverlaps: нет свободной ячейки для «{c.Label}» ({_current.Controls.Count} элементов на {cols}×{rows}) — увеличьте сетку");
             }
         }
 
@@ -1280,10 +1287,10 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null || _undo.Count == 0) { StatusLine = "Отменять нечего"; return; }
         _redo.Push(_lastState);
         TrimStack(_redo); // MK-07
-        var restored = Storage.DeserializeProject(_undo.Pop());
+        var restored = _storage.DeserializeProject(_undo.Pop());
         if (restored is null) return;
         _current = restored;
-        _lastState = Storage.SerializeProject(restored);
+        _lastState = _storage.SerializeProject(restored);
         IsDirty = true;
         _selectedField = null;
         _selectedTrigger = null;
@@ -1298,10 +1305,10 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null || _redo.Count == 0) { StatusLine = "Возвращать нечего"; return; }
         _undo.Push(_lastState);
         TrimStack(_undo); // MK-07
-        var restored = Storage.DeserializeProject(_redo.Pop());
+        var restored = _storage.DeserializeProject(_redo.Pop());
         if (restored is null) return;
         _current = restored;
-        _lastState = Storage.SerializeProject(restored);
+        _lastState = _storage.SerializeProject(restored);
         IsDirty = true;
         _selectedField = null;
         _selectedTrigger = null;
@@ -1322,9 +1329,9 @@ public sealed class MainViewModel : ObservableObject
             TrimStack(_undo); // MK-07: история ограничена
             _redo.Clear();
         }
-        _lastState = Storage.SerializeProject(_current);
+        _lastState = _storage.SerializeProject(_current);
         IsDirty = true;
-        Storage.SaveDraft(_current); // MK-07: запись отложенная (debounce в Storage)
+        _storage.SaveDraft(_current); // MK-07: запись отложенная (debounce в Storage)
         UpdateVisuals();
         RelayCommand.InvalidateRequerySuggested();
     }
@@ -1334,8 +1341,8 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null || _isFlashing) return;
 
-        Storage.Save(_current);
-        Storage.DeleteDraft(_current.Name);
+        _storage.Save(_current);
+        _storage.DeleteDraft(_current.Name);
         IsDirty = false;
         RelayCommand.InvalidateRequerySuggested();
 
@@ -1381,10 +1388,10 @@ public sealed class MainViewModel : ObservableObject
                 StatusLine = $"Заливка… {d}/{t}";
             }), ct), ct);
 
-            foreach (var line in outcome.Lines) Storage.Log(line);
+            foreach (var line in outcome.Lines) _storage.Log(line);
             if (outcome.Success)
             {
-                Storage.SaveFlashSnapshot(project);
+                _storage.SaveFlashSnapshot(project);
                 Raise(nameof(PassportSnapshots));
             }
             string last = outcome.Lines.Count > 0 ? outcome.Lines[^1] : "нет событий";
@@ -1394,12 +1401,12 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            Storage.Log("Заливка отменена пользователем");
+            _storage.Log("Заливка отменена пользователем");
             StatusLine = "Заливка отменена";
         }
         catch (Exception ex)
         {
-            Storage.Log($"Ошибка заливки: {ex.GetType().Name}: {ex.Message}");
+            _storage.Log($"Ошибка заливки: {ex.GetType().Name}: {ex.Message}");
             StatusLine = $"Ошибка заливки: {ex.Message}";
         }
         finally
@@ -1425,11 +1432,11 @@ public sealed class MainViewModel : ObservableObject
     private void Reset()
     {
         if (_current is null) return;
-        Storage.DeleteDraft(_current.Name);
-        var fresh = Storage.Load(_current.Name);
+        _storage.DeleteDraft(_current.Name);
+        var fresh = _storage.Load(_current.Name);
         if (fresh is null) return;
         _current = fresh;
-        _lastState = Storage.SerializeProject(fresh);
+        _lastState = _storage.SerializeProject(fresh);
         IsDirty = false;
         _selectedField = null;
         _selectedTrigger = null;
@@ -1447,7 +1454,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null) return;
         _snapshotItems.Clear();
-        foreach (var s in Storage.ListSnapshots(_current.Name))
+        foreach (var s in _storage.ListSnapshots(_current.Name))
         {
             // MK-18: дата + устройство + хэш содержимого
             string meta = string.Join(" · ", new[] { s.Device, s.Hash }.Where(x => x.Length > 0));
@@ -1463,10 +1470,10 @@ public sealed class MainViewModel : ObservableObject
 
     private void LoadSnapshot(string path)
     {
-        var snap = Storage.LoadSnapshot(path);
+        var snap = _storage.LoadSnapshot(path);
         if (snap is null) { StatusLine = "Снапшот не прочитан"; return; }
         _current = snap;
-        _lastState = Storage.SerializeProject(snap);
+        _lastState = _storage.SerializeProject(snap);
         IsDirty = true;
         _selectedField = null;
         _selectedTrigger = null;
@@ -1482,13 +1489,13 @@ public sealed class MainViewModel : ObservableObject
     public void ExportCurrent(string path)
     {
         if (_current is null) return;
-        Storage.ExportProject(_current, path);
+        _storage.ExportProject(_current, path);
         StatusLine = $"Экспорт → {System.IO.Path.GetFileName(path)}";
     }
 
     public void ImportFrom(string path)
     {
-        var p = Storage.ImportProject(path);
+        var p = _storage.ImportProject(path);
         if (p is null) { StatusLine = "Импорт не удался — файл не похож на проект"; return; }
 
         string name = p.Name;
@@ -1496,7 +1503,7 @@ public sealed class MainViewModel : ObservableObject
         while (_projects.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
             name = $"{p.Name} ({n++})";
         p.Name = name;
-        Storage.Save(p);
+        _storage.Save(p);
         Overlay = OverlayKind.None;
         ReloadProjectsList();
         LoadProject(name);
@@ -1656,7 +1663,7 @@ public sealed class MainViewModel : ObservableObject
             project.Controls[i].Row = i / Math.Max(1, project.GridCols);
         }
 
-        Storage.Save(project);
+        _storage.Save(project);
         Overlay = OverlayKind.None;
         ReloadProjectsList();
         LoadProject(name);
@@ -1668,7 +1675,7 @@ public sealed class MainViewModel : ObservableObject
     private void DeleteProject()
     {
         var name = _overlayProjectName;
-        Storage.DeleteProject(name);
+        _storage.DeleteProject(name);
         Overlay = OverlayKind.None;
         if (string.Equals(_current?.Name, name, StringComparison.OrdinalIgnoreCase))
         {
@@ -1687,7 +1694,7 @@ public sealed class MainViewModel : ObservableObject
         ReloadProjectsList();
         if (_projects.Count > 0 && _current is null)
         {
-            var last = Storage.Settings.LastProject;
+            var last = _storage.Settings.LastProject;
             LoadProject(last is not null && _projects.Any(p => string.Equals(p.Name, last, StringComparison.OrdinalIgnoreCase))
                 ? last
                 : _projects[0].Name);
@@ -1699,8 +1706,8 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is not null)
         {
-            Storage.Save(_current);
-            Storage.DeleteDraft(_current.Name);
+            _storage.Save(_current);
+            _storage.DeleteDraft(_current.Name);
             IsDirty = false;
         }
         Overlay = OverlayKind.None;
@@ -1710,7 +1717,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void DiscardAndClose()
     {
-        if (_current is not null) Storage.DeleteDraft(_current.Name);
+        if (_current is not null) _storage.DeleteDraft(_current.Name);
         Overlay = OverlayKind.None;
         CloseApproved = true;
         RequestClose?.Invoke();
@@ -1825,7 +1832,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void Notify(string message)
     {
-        Storage.Log(message);
+        _storage.Log(message);
         StatusLine = message;
     }
 

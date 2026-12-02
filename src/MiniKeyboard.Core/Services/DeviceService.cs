@@ -1,3 +1,4 @@
+using MiniKeyboard.Abstractions;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using MiniKeyboard.Protocol;
@@ -11,7 +12,7 @@ namespace MiniKeyboard.Services;
 /// Канал конфига — интерфейс MI_01 (usage page FF00). Запись: output-отчёт 65 байт, ReportID=3.
 /// Детект отключения: «повисшее» overlapped-чтение — при отключении устройства завершается ошибкой.
 /// </summary>
-public sealed class DeviceService : IDisposable
+public sealed class DeviceService : IDeviceService, IDisposable
 {
     private const string DeviceHw = "VID_1189&PID_8890";
     private const string ConfigInterface = "MI_01";
