@@ -25,6 +25,8 @@ public sealed class CatalogPanel : Panel
 
     private int _hoverIndex = -1;       // индекс кнопки под курсором (-1 = нет)
     private readonly List<(Rectangle Rect, string Value, bool Enabled)> _buttons = new();
+    private readonly ToolTip _tip = new(); // MK-13: полное название кнопки
+    private string _tipText = "";
 
     public CatalogPanel(MainViewModel vm)
     {
@@ -32,6 +34,7 @@ public sealed class CatalogPanel : Panel
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
+        Disposed += (_, _) => _tip.Dispose();
 
         _vm.PropertyChanged += (_, e) =>
         {
@@ -123,7 +126,7 @@ public sealed class CatalogPanel : Panel
         const int btnH = 30;
         const int gap = 4;
         int x = 0;
-        var font = new Font(Font.FontFamily, 8.25f);
+        var font = new Font(Font.FontFamily, 9f);
         try
         {
             foreach (var item in items)
@@ -175,8 +178,8 @@ public sealed class CatalogPanel : Panel
         var disabled = t?.Get("B.Disabled") ?? Color.FromArgb(72, 88, 122);
 
         // заголовки групп
-        var titleFont = new Font(Font.FontFamily, 8.25f, FontStyle.Bold);
-        var noteFont = new Font(Font.FontFamily, 8.25f);
+        var titleFont = new Font(Font.FontFamily, 9f, FontStyle.Bold);
+        var noteFont = new Font(Font.FontFamily, 9f);
         try
         {
             foreach (var row in _rows)
@@ -193,7 +196,7 @@ public sealed class CatalogPanel : Panel
 
         // кнопки
         bool canAssign = _vm.AssignKeyCommand.CanExecute(null);
-        var btnFont = new Font(Font.FontFamily, 8.25f);
+        var btnFont = new Font(Font.FontFamily, 9f);
         try
         {
             for (int i = 0; i < _buttons.Count; i++)
@@ -245,6 +248,14 @@ public sealed class CatalogPanel : Panel
             _hoverIndex = idx;
             Cursor = idx >= 0 && _vm.AssignKeyCommand.CanExecute(null) ? Cursors.Hand : Cursors.Default;
             Invalidate();
+
+            // MK-13: тултип с полным названием действия
+            string tip = idx >= 0 ? _buttons[idx].Value : "";
+            if (tip != _tipText)
+            {
+                _tipText = tip;
+                _tip.SetToolTip(this, tip);
+            }
         }
     }
 

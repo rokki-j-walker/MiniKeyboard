@@ -108,7 +108,7 @@ public partial class MainForm : Form
     // шрифты (общие, освобождаются при закрытии)
     private readonly Font _fontTitle = new("Segoe UI", 13.5f, FontStyle.Bold);
     private readonly Font _fontSection = new("Segoe UI", 11.25f, FontStyle.Bold);
-    private readonly Font _fontCaption = new("Segoe UI", 8.25f);
+    private readonly Font _fontCaption = new("Segoe UI", 9f); // MK-13: было 8.25 — мелкий текст
 
     private readonly List<(Control Ctrl, string? Back, string? Fore)> _themed = new();
     private readonly List<(Button Btn, ICommand Cmd)> _bindings = new();
@@ -668,7 +668,7 @@ public partial class MainForm : Form
         var obsCard = new Panel { BackColor = _themeUi.Get("B.Input"), BorderStyle = BorderStyle.FixedSingle };
         _obsTitle = new Label
         {
-            Font = new Font(Font.FontFamily, 8.25f, FontStyle.Bold),
+            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
             AutoSize = true,
             ForeColor = _themeUi.Get("B.Text"),
             BackColor = Color.Transparent,
@@ -685,7 +685,7 @@ public partial class MainForm : Form
         };
         _obsVerdict = new Label
         {
-            Font = new Font(Font.FontFamily, 8.25f, FontStyle.Bold),
+            Font = new Font(Font.FontFamily, 9f, FontStyle.Bold),
             AutoSize = false,
             Height = 14,
             ForeColor = _themeUi.Get("B.Success"),
@@ -965,11 +965,11 @@ public partial class MainForm : Form
                     obs.Visible = _obsLine.Text.Length > 0 || _obsVerdict.Text.Length > 0;
                     if (obs.Visible)
                     {
-                        obs.SetBounds(cx, cy, cw, 52);
+                        obs.SetBounds(cx, cy, cw, 56);
                         _obsTitle.Location = new Point(6, 5);
-                        _obsLine.SetBounds(6, 21, obs.Width - 12, 14);
-                        _obsVerdict.SetBounds(6, 36, obs.Width - 12, 14);
-                        cy += 52 + 6;
+                        _obsLine.SetBounds(6, 22, obs.Width - 12, 16);
+                        _obsVerdict.SetBounds(6, 39, obs.Width - 12, 16);
+                        cy += 56 + 6;
                     }
                 }
             }

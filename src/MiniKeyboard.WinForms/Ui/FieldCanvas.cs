@@ -54,12 +54,42 @@ public sealed class FieldCanvas : Panel
     private void BuildGridMenu()
     {
         var menu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
-        var sizeItem = new ToolStripMenuItem("Размер сетки") { Enabled = false };
-        menu.Items.Add(sizeItem);
+
+        // MK-13: буфер обмена поля
+        var miCut = new ToolStripMenuItem("Вырезать");    miCut.ShortcutKeyDisplayString = "Ctrl+X";
+        var miCopy = new ToolStripMenuItem("Копировать"); miCopy.ShortcutKeyDisplayString = "Ctrl+C";
+        var miPaste = new ToolStripMenuItem("Вставить");  miPaste.ShortcutKeyDisplayString = "Ctrl+V";
+        var miDelete = new ToolStripMenuItem("Удалить");  miDelete.ShortcutKeyDisplayString = "Del";
+        miCut.Click += (_, _) => ExecuteVm(_vm.CutCommand);
+        miCopy.Click += (_, _) => ExecuteVm(_vm.CopyCommand);
+        miPaste.Click += (_, _) => ExecuteVm(_vm.PasteCommand);
+        miDelete.Click += (_, _) => ExecuteVm(_vm.DeleteSelectedCommand);
+        menu.Items.Add(miCut);
+        menu.Items.Add(miCopy);
+        menu.Items.Add(miPaste);
+        menu.Items.Add(miDelete);
+        menu.Items.Add(new ToolStripSeparator());
+
+        menu.Opening += (_, e) =>
+        {
+            miCut.Enabled = _vm.CutCommand.CanExecute(null);
+            miCopy.Enabled = _vm.CopyCommand.CanExecute(null);
+            miPaste.Enabled = _vm.PasteCommand.CanExecute(null);
+            miDelete.Enabled = _vm.DeleteSelectedCommand.CanExecute(null);
+            bool grid = _vm.IsProjectLoaded;
+            foreach (ToolStripItem it in menu.Items)
+                if (it is ToolStripMenuItem mi && mi.Tag as string == "grid") mi.Enabled = grid;
+            e.Cancel = false;
+        };
+
+        // размер сетки (MK-29) — отдельный раздел
+        menu.Items.Add(new ToolStripSeparator());
+        var sizeHeader = new ToolStripMenuItem("Размер сетки") { Enabled = false };
+        menu.Items.Add(sizeHeader);
         foreach (var preset in MainViewModel.GridPresets)
         {
             var item = preset;
-            var mi = new ToolStripMenuItem(item);
+            var mi = new ToolStripMenuItem(item) { Tag = "grid" };
             mi.Click += (_, _) =>
             {
                 _vm.SelectedGridPreset = item; // единственное место, где меняется GridCols/Rows
@@ -68,6 +98,11 @@ public sealed class FieldCanvas : Panel
             menu.Items.Add(mi);
         }
         ContextMenuStrip = menu;
+    }
+
+    private void ExecuteVm(System.Windows.Input.ICommand cmd)
+    {
+        if (cmd.CanExecute(null)) cmd.Execute(null);
     }
 
     private void Subscribe(FieldItemVM item) => item.PropertyChanged += OnItemPropertyChanged;
@@ -183,7 +218,7 @@ public sealed class FieldCanvas : Panel
         if (_vm.Field.Count == 0)
         {
             var hint = "Пусто. Перетащите элементы из палитры слева (или дважды щёлкните)";
-            var font = new Font(Font.FontFamily, 8.25f);
+            var font = new Font(Font.FontFamily, 9f);
             try
             {
                 var rect = new Rectangle(Pad + ox, Pad + oy, (int)(cols * _cell), (int)(rows * _cell));
@@ -258,7 +293,7 @@ public sealed class FieldCanvas : Panel
 
         // слоты
         var slotRect = new Rectangle(x, y, innerW, 13);
-        var slotFont = new Font(Font.FontFamily, 8.25f);
+        var slotFont = new Font(Font.FontFamily, 9f);
         try
         {
             TextRenderer.DrawText(g, LangService.T(item.SlotsText), slotFont, slotRect, text2,
@@ -271,7 +306,7 @@ public sealed class FieldCanvas : Panel
         // больше места под действие (MK-09.2)
         bool compact = innerW < 150;
         int titleW = compact ? 18 : Math.Min(70, innerW / 2);
-        var trigFont = new Font(Font.FontFamily, 8.25f);
+        var trigFont = new Font(Font.FontFamily, 9f);
         try
         {
             foreach (var trg in item.Triggers)

@@ -61,7 +61,7 @@ public sealed class ProjectsList : ListBox
         TextRenderer.DrawText(g, item.Name, Font, nameRect, ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-        var capFont = new Font(Font.FontFamily, 8.25f);
+        var capFont = new Font(Font.FontFamily, 9f);
         try
         {
             TextRenderer.DrawText(g, item.TemplateName, capFont, tplRect,
