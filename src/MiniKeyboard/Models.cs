@@ -124,6 +124,11 @@ public sealed class ProjectControl
     /// <summary>Слоты протокола (см. ControlDef.Slots).</summary>
     public int?[] Slots { get; set; } = new int?[3];
 
+    /// <summary>Позиция в сетке поля: колонка/строка (0-based).</summary>
+    public int Col { get; set; }
+
+    public int Row { get; set; }
+
     /// <summary>Слой ("1".."3") → триггер (press/ccw/cw) → действие.</summary>
     public Dictionary<string, Dictionary<string, ActionDef>> Assignments { get; set; } = new();
 
@@ -183,6 +188,11 @@ public sealed class Project
     public ProjectBinding Binding { get; set; } = new();
     public List<ProjectControl> Controls { get; set; } = new();
     public DateTime UpdatedUtc { get; set; }
+
+    /// <summary>Размер сетки поля (пресеты квадратные: 2×2…32×32).</summary>
+    public int GridCols { get; set; } = 4;
+
+    public int GridRows { get; set; } = 4;
 }
 
 /// <summary>Встроенные шаблоны. Слоты mini3-enc — рабочие предположения (KEY1-3=1..3, энкодер=K1 13/14/15 по коду оригинала); mini16: KEY13-16 и K3 — слоты неизвестны (null).</summary>

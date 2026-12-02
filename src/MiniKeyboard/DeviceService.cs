@@ -77,63 +77,101 @@ public sealed class DeviceService : IDisposable
         else CheckAlive();
     }
 
+    private bool _diagNoPathLogged;
+    private bool _diagOpenFailedLogged;
+
     private void TryConnect()
     {
-        var path = FindConfigPath();
-        if (path is null) return;
-
-        var h = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, FileFlagOverlapped, IntPtr.Zero);
-        if (h == InvalidHandleValue) return; // устройства нет — просто ждём
-
-        // «повисшее» чтение: сигнал при отключении устройства
-        var ev = CreateEvent(IntPtr.Zero, true, false, IntPtr.Zero);
-        var ov = new Overlapped { hEvent = ev };
-        ResetEvent(ev);
-        if (!ReadFile(h, _readBuf, 65, out _, ref ov) && Marshal.GetLastWin32Error() != ErrorIoPending)
+        try
         {
-            CloseHandle(h);
-            CloseHandle(ev);
-            return;
-        }
+            var paths = FindConfigPaths();
+            if (paths.Count == 0)
+            {
+                if (!_diagNoPathLogged)
+                {
+                    _diagNoPathLogged = true;
+                    Log?.Invoke("Диаг: интерфейс VID_1189&PID_8890&MI_01 не найден в реестре Enum\\HID");
+                }
+                return;
+            }
+            _diagNoPathLogged = false;
 
-        // проба записи — подтверждаем канал конфига
-        if (!WriteOn(h, BuildProbe(), out _))
+            foreach (var path in paths)
+            {
+                var h = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, FileFlagOverlapped, IntPtr.Zero);
+                if (h == InvalidHandleValue)
+                    continue; // «призрачный» инстанс старого порта — пробуем следующий
+
+                // «повисшее» чтение: сигнал при отключении устройства
+                var ev = CreateEvent(IntPtr.Zero, true, false, IntPtr.Zero);
+                var ov = new Overlapped { hEvent = ev };
+                ResetEvent(ev);
+                if (!ReadFile(h, _readBuf, 65, out _, ref ov) && Marshal.GetLastWin32Error() != ErrorIoPending)
+                {
+                    CloseHandle(h);
+                    CloseHandle(ev);
+                    continue;
+                }
+
+                // проба записи — подтверждаем канал конфига
+                if (!WriteOn(h, BuildProbe(), out _))
+                {
+                    CloseHandle(h);
+                    CloseHandle(ev);
+                    continue;
+                }
+
+                _handle = h;
+                _readEvent = ev;
+                _readOv = ov;
+                DevicePath = path;
+                _connected = true;
+                _diagOpenFailedLogged = false;
+                Log?.Invoke($"Устройство подключено ({ShortPath(path)})");
+                ConnectionChanged?.Invoke(true);
+                return;
+            }
+
+            if (!_diagOpenFailedLogged)
+            {
+                _diagOpenFailedLogged = true;
+                Log?.Invoke($"Диаг: интерфейсов найдено {paths.Count}, но ни один не открылся (устройство отключено?)");
+            }
+        }
+        catch (Exception ex)
         {
-            CloseHandle(h);
-            CloseHandle(ev);
-            Log?.Invoke("Устройство найдено, но канал записи не открылся — повтор позже");
-            return;
+            Log?.Invoke($"Диаг: исключение в TryConnect: {ex.GetType().Name}: {ex.Message}");
         }
-
-        _handle = h;
-        _readEvent = ev;
-        _readOv = ov;
-        DevicePath = path;
-        _connected = true;
-        Log?.Invoke($"Устройство подключено ({ShortPath(path)})");
-        ConnectionChanged?.Invoke(true);
     }
 
     private void CheckAlive()
     {
-        if (WaitForSingleObject(_readEvent, 0) != 0) return; // чтение ещё висит — всё ОК
-
-        bool ok = GetOverlappedResult(_handle, ref _readOv, out uint n, false);
-        if (ok && n > 0)
+        try
         {
-            // устройство что-то прислало (vendor) — фиксируем и перевешиваем чтение
-            var data = new byte[n];
-            Array.Copy(_readBuf, data, (int)n);
-            Log?.Invoke($"Ответ устройства: {BitConverter.ToString(data)}");
-            ResetEvent(_readEvent);
-            Array.Clear(_readBuf);
-            if (ReadFile(_handle, _readBuf, 65, out _, ref _readOv)) return;
-            var err = Marshal.GetLastWin32Error();
-            if (err == ErrorIoPending) return;
-        }
-        else if (!ok && Marshal.GetLastWin32Error() == 995) return; // ERROR_IO_INCOMPLETE — не наше
+            if (WaitForSingleObject(_readEvent, 0) != 0) return; // чтение ещё висит — всё ОК
 
-        Disconnect("Устройство отключено");
+            bool ok = GetOverlappedResult(_handle, ref _readOv, out uint n, false);
+            if (ok && n > 0)
+            {
+                // устройство что-то прислало (vendor) — фиксируем и перевешиваем чтение
+                var data = new byte[n];
+                Array.Copy(_readBuf, data, (int)n);
+                Log?.Invoke($"Ответ устройства: {BitConverter.ToString(data)}");
+                ResetEvent(_readEvent);
+                Array.Clear(_readBuf);
+                if (ReadFile(_handle, _readBuf, 65, out _, ref _readOv)) return;
+                var err = Marshal.GetLastWin32Error();
+                if (err == ErrorIoPending) return;
+            }
+            else if (!ok && Marshal.GetLastWin32Error() == 995) return; // ERROR_IO_INCOMPLETE — не наше
+
+            Disconnect("Устройство отключено");
+        }
+        catch (Exception ex)
+        {
+            Log?.Invoke($"Диаг: исключение в CheckAlive: {ex.GetType().Name}: {ex.Message}");
+            Disconnect("Устройство отключено (ошибка)");
+        }
     }
 
     private void Disconnect(string reason)
@@ -189,29 +227,71 @@ public sealed class DeviceService : IDisposable
         finally { CloseHandle(ev); }
     }
 
-    private static string? FindConfigPath()
+    /// <summary>Кандидат интерфейса конфига (один инстанс MI_01 = одно физическое устройство).</summary>
+    public sealed record DeviceCandidate(string Path, string Label);
+
+    /// <summary>Выбранный в списке путь устройства; null = любое доступное.</summary>
+    public string? SelectedPath { get; set; }
+
+    /// <summary>
+    /// Все кандидаты каналов конфига. В реестре под одним hw-ключом может лежать
+    /// несколько инстансов (включая «призрачные» от старых подключений) — их надо
+    /// перебирать CreateFile'ом, пока не откроется реально присутствующий.
+    /// </summary>
+    public List<string> FindConfigPaths()
     {
+        var result = new List<string>();
         try
         {
             using var hid = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\HID");
-            if (hid is null) return null;
-            string? fallback = null;
+            if (hid is null) return result;
             foreach (var hwName in hid.GetSubKeyNames())
             {
                 if (!hwName.Contains(DeviceHw, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!hwName.Contains(ConfigInterface, StringComparison.OrdinalIgnoreCase)) continue; // только канал конфига
                 using var hw = hid.OpenSubKey(hwName);
                 if (hw is null) continue;
                 foreach (var instance in hw.GetSubKeyNames())
-                {
-                    var path = MakePath(@"HID\" + hwName + @"\" + instance);
-                    if (hwName.Contains(ConfigInterface, StringComparison.OrdinalIgnoreCase))
-                        return path; // приоритет — канал конфига
-                    fallback ??= path;
-                }
+                    result.Add(MakePath(@"HID\" + hwName + @"\" + instance));
             }
-            return fallback;
         }
-        catch { return null; }
+        catch { /* вернётся пусто — залогируется в TryConnect */ }
+
+        // выбранное пользователем устройство — первым в очереди
+        if (SelectedPath is not null)
+            result.Sort((a, b) =>
+                string.Equals(a, SelectedPath, StringComparison.OrdinalIgnoreCase) ? -1 :
+                string.Equals(b, SelectedPath, StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+        return result;
+    }
+
+    /// <summary>Список присутствующих устройств для UI (призрачные инстансы реестра отсекаются пробным открытием).</summary>
+    public List<DeviceCandidate> GetCandidates()
+    {
+        var list = new List<DeviceCandidate>();
+        foreach (var path in FindConfigPaths())
+        {
+            var probe = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (probe == InvalidHandleValue) continue; // инстанс из старого порта / устройства нет
+            CloseHandle(probe);
+
+            int a = path.IndexOf('#', 4);
+            int b = a > 0 ? path.IndexOf('#', a + 1) : -1;
+            int c = b > 0 ? path.IndexOf('#', b + 1) : -1;
+            string instance = (b > 0 && c > b) ? path.Substring(b + 1, c - b - 1) : path;
+            var parts = instance.Split('&');
+            string tag = parts.Length > 1 ? parts[1] : instance;
+            list.Add(new DeviceCandidate(path, $"Макропад {tag}"));
+        }
+        return list;
+    }
+
+    /// <summary>Выбор устройства из списка: меняем цель; от текущего отключаемся, Tick переподключит.</summary>
+    public void SelectDevice(string path)
+    {
+        if (string.Equals(SelectedPath, path, StringComparison.OrdinalIgnoreCase)) return;
+        SelectedPath = path;
+        if (_connected) Disconnect("Смена выбранного устройства");
     }
 
     private static string MakePath(string instanceId)

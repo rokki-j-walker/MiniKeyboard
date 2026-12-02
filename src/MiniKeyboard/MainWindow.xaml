@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:p="clr-namespace:MiniKeyboard.Protocol"
-        Title="MiniKeyboard 0.0.1"
+        Title="MiniKeyboard 0.0.2"
         Width="1280" Height="800" MinWidth="1120" MinHeight="720"
         WindowStyle="None" WindowStartupLocation="CenterScreen"
         Background="{StaticResource B.WindowBg}"
@@ -34,6 +34,14 @@
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ShowCloseText}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="VisManual" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsTemplateEmpty}" Value="True">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
             </Style.Triggers>
@@ -91,10 +99,18 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                 <TextBlock Text="⌨" FontSize="16" Foreground="{StaticResource B.Primary}" VerticalAlignment="Center" />
                 <TextBlock Text="MiniKeyboard" Style="{StaticResource T.Title}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Text="0.0.1" Style="{StaticResource T.Caption}" Margin="8,7,0,0" VerticalAlignment="Center" />
+                <TextBlock Text="0.0.2" Style="{StaticResource T.Caption}" Margin="8,7,0,0" VerticalAlignment="Center" />
             </StackPanel>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+            <!-- устройства -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                <ComboBox Style="{StaticResource Combo}" Width="170" Height="32" FontSize="12"
+                          ItemsSource="{Binding Devices}"
+                          SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          ToolTip="Выбор устройства (макропады этого семейства)" />
+                <Button Style="{StaticResource Btn.Default}" Content="↻" Width="32" Height="32" Margin="6,0,10,0"
+                        Command="{Binding RefreshDevicesCommand}" ToolTip="Пересканировать устройства" />
                 <Ellipse Width="8" Height="8" VerticalAlignment="Center">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
@@ -156,17 +172,41 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <TextBlock Grid.Row="3" Text="ПАЛИТРА" Style="{StaticResource T.Section}" Margin="0,14,0,0" />
+                <!-- ПАЛИТРА + ручное добавление (проект без шаблона) -->
+                <Grid Grid.Row="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="ПАЛИТРА" Style="{StaticResource T.Section}" Margin="0,14,0,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0"
+                                Style="{StaticResource VisManual}">
+                        <Button Style="{StaticResource Btn.Default}" Content="＋ Кнопка" Height="28" FontSize="12" Padding="8,0"
+                                Command="{Binding AddManualButtonCommand}" ToolTip="Добавить кнопку (слот автоматически)" />
+                        <Button Style="{StaticResource Btn.Default}" Content="＋ Крутилка" Height="28" FontSize="12" Padding="8,0"
+                                Command="{Binding AddManualEncoderCommand}" Margin="4,0,0,0" ToolTip="Добавить крутилку (3 слота автоматически)" />
+                    </StackPanel>
+                </Grid>
+
                 <TextBlock Grid.Row="4" Text="перетащите в поле справа или дважды щёлкните"
                            Style="{StaticResource T.Caption}" Margin="0,0,0,6" />
 
                 <ListBox Grid.Row="5" x:Name="PaletteList" Style="{StaticResource List.Surface}"
-                         ItemContainerStyle="{StaticResource ListItem}"
                          ItemsSource="{Binding Palette}"
                          AllowDrop="True" DragOver="PaletteList_DragOver" Drop="PaletteList_Drop"
                          PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                          PreviewMouseMove="Palette_PreviewMouseMove"
                          MouseDoubleClick="Palette_MouseDoubleClick">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource ListItem}">
+                            <Setter Property="Width" Value="112" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border>
@@ -185,8 +225,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding Display}" />
-                                    <TextBlock Grid.Column="1" Text="✓ в поле">
+                                    <TextBlock Grid.Column="0" Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="✓">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource T.Caption}">
                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -205,15 +245,16 @@
                 </ListBox>
             </Grid>
 
-            <!-- ========== ЦЕНТР: слои + поле ========== -->
+            <!-- ========== ЦЕНТР: слои + сетка + поле ========== -->
             <Grid Grid.Column="1" Margin="12">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <!-- слои -->
-                <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="True">
+                <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="True">
                     <TextBlock DockPanel.Dock="Left" Text="Слой:" Style="{StaticResource T.Body}"
                                VerticalAlignment="Center" Margin="0,0,8,0" />
                     <ToggleButton DockPanel.Dock="Left" Style="{StaticResource Chip}" Content="Layer 1"
@@ -233,9 +274,25 @@
                                Margin="0,0,10,0" />
                 </DockPanel>
 
-                <!-- поле раскладки -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="10"
-                        AllowDrop="True" DragOver="Field_DragOver" Drop="Field_Drop">
+                <!-- бегунок размера сетки -->
+                <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="Сетка:" Style="{StaticResource T.Body}"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Slider DockPanel.Dock="Left" Width="240" Style="{StaticResource Slider}"
+                            Minimum="0" Maximum="7" TickFrequency="1"
+                            IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                            Value="{Binding GridPresetIndex, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip="2×2 · 3×3 · 4×4 · 6×6 · 8×8 · 12×12 · 16×16 · 32×32" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedGridPreset}"
+                               Style="{StaticResource T.Body}" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="14,0,0,0" MinWidth="48" />
+                </DockPanel>
+
+                <!-- поле раскладки (сетка) -->
+                <Border Grid.Row="2" x:Name="FieldHost" Style="{StaticResource Card}" Padding="10"
+                        AllowDrop="True" DragOver="Field_DragOver" Drop="Field_Drop"
+                        SizeChanged="FieldHost_SizeChanged">
                     <Grid>
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Text="Пусто. Перетащите элементы из палитры слева (или дважды щёлкните)">
@@ -250,22 +307,29 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl x:Name="FieldItems" ItemsSource="{Binding Field}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="FieldItems" ItemsSource="{Binding Field}"
+                                          DragOver="Field_DragOver" Drop="Field_Drop">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <WrapPanel Orientation="Horizontal" />
+                                        <Grid />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Grid.Row" Value="{Binding Row}" />
+                                        <Setter Property="Grid.Column" Value="{Binding Col}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Width="210" Margin="4"
+                                        <Border Margin="4" ClipToBounds="True"
                                                 MouseLeftButtonDown="FieldItem_PreviewMouseLeftButtonDown"
                                                 MouseMove="FieldItem_PreviewMouseMove"
                                                 MouseLeftButtonUp="FieldItem_MouseLeftButtonUp">
                                             <Border.Style>
                                                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                                                    <Setter Property="Padding" Value="10,8" />
+                                                    <Setter Property="Padding" Value="8,6" />
                                                     <Setter Property="Cursor" Value="Hand" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
@@ -276,11 +340,12 @@
                                                 </Style>
                                             </Border.Style>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Display}" FontWeight="SemiBold" />
-                                                <ItemsControl ItemsSource="{Binding Triggers}" Margin="0,6,0,0">
+                                                <TextBlock Text="{Binding Display}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SlotsText}" Style="{StaticResource T.Caption}" Margin="0,1,0,0" />
+                                                <ItemsControl ItemsSource="{Binding Triggers}" Margin="0,5,0,0">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Border CornerRadius="4" Padding="6,4" Margin="0,0,0,2"
+                                                            <Border CornerRadius="4" Padding="5,3" Margin="0,0,0,2"
                                                                     MouseLeftButtonUp="Trigger_MouseLeftButtonUp">
                                                                 <Border.Style>
                                                                     <Style TargetType="Border">
@@ -302,9 +367,10 @@
                                                                     </Grid.ColumnDefinitions>
                                                                     <TextBlock Grid.Column="0" Text="{Binding Title}"
                                                                                Style="{StaticResource T.Caption}"
-                                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                                               VerticalAlignment="Center" Margin="0,0,6,0" />
                                                                     <TextBlock Grid.Column="1" Text="{Binding ActionText}"
-                                                                               HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                               TextTrimming="CharacterEllipsis">
                                                                         <TextBlock.Style>
                                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource T.Body}">
                                                                                 <Setter Property="Foreground" Value="{StaticResource B.Text}" />
@@ -339,7 +405,6 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- карточка текущего назначения -->
                 <Border Grid.Row="0" Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="НАЗНАЧЕНИЕ" Style="{StaticResource T.Section}" />
@@ -366,7 +431,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- категории -->
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,8">
                     <RadioButton Style="{StaticResource TabBtn}" Content="Клавиши" GroupName="cat" IsChecked="True"
                                  Click="Category_Click" Tag="Keys" />
@@ -378,85 +442,84 @@
                                  Click="Category_Click" Tag="Led" />
                 </StackPanel>
 
-                <!-- каталоги -->
                 <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                        <!-- КЛАВИШИ -->
-                        <StackPanel Style="{StaticResource VisKeys}">
-                            <TextBlock Text="Модификаторы (для комбинаций):" Style="{StaticResource T.Caption}" Margin="0,0,0,6" />
-                            <WrapPanel Margin="0,0,0,10">
-                                <ToggleButton Style="{StaticResource Chip}" Content="Ctrl" IsChecked="{Binding LCtrl, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="Shift" IsChecked="{Binding LShift, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="Alt" IsChecked="{Binding LAlt, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="Win" IsChecked="{Binding LWin, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="R Ctrl" IsChecked="{Binding RCtrl, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="R Shift" IsChecked="{Binding RShift, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="R Alt" IsChecked="{Binding RAlt, Mode=TwoWay}" Margin="0,0,4,4" />
-                                <ToggleButton Style="{StaticResource Chip}" Content="R Win" IsChecked="{Binding RWin, Mode=TwoWay}" Margin="0,0,4,4" />
+                            <!-- КЛАВИШИ -->
+                            <StackPanel Style="{StaticResource VisKeys}">
+                                <TextBlock Text="Модификаторы (для комбинаций):" Style="{StaticResource T.Caption}" Margin="0,0,0,6" />
+                                <WrapPanel Margin="0,0,0,10">
+                                    <ToggleButton Style="{StaticResource Chip}" Content="Ctrl" IsChecked="{Binding LCtrl, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="Shift" IsChecked="{Binding LShift, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="Alt" IsChecked="{Binding LAlt, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="Win" IsChecked="{Binding LWin, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="R Ctrl" IsChecked="{Binding RCtrl, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="R Shift" IsChecked="{Binding RShift, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="R Alt" IsChecked="{Binding RAlt, Mode=TwoWay}" Margin="0,0,4,4" />
+                                    <ToggleButton Style="{StaticResource Chip}" Content="R Win" IsChecked="{Binding RWin, Mode=TwoWay}" Margin="0,0,4,4" />
+                                </WrapPanel>
+                                <ItemsControl ItemsSource="{Binding KeyRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <WrapPanel Margin="0,0,0,4">
+                                                <ItemsControl ItemsSource="{Binding}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
+                                                                    Command="{Binding DataContext.AssignKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    MinWidth="34" Margin="0,0,4,4" Padding="8,0" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </WrapPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <!-- МЕДИА -->
+                            <WrapPanel Style="{StaticResource VisMedia}">
+                                <ItemsControl ItemsSource="{x:Static p:Catalog.MediaLabels}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
+                                                    Command="{Binding DataContext.AssignMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" Margin="0,0,4,4" Padding="12,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </WrapPanel>
-                            <ItemsControl ItemsSource="{Binding KeyRows}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <WrapPanel Margin="0,0,0,4">
-                                            <ItemsControl ItemsSource="{Binding}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
-                                                                Command="{Binding DataContext.AssignKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                MinWidth="34" Margin="0,0,4,4" Padding="8,0" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </WrapPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
 
-                        <!-- МЕДИА -->
-                        <WrapPanel Style="{StaticResource VisMedia}">
-                            <ItemsControl ItemsSource="{x:Static p:Catalog.MediaLabels}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
-                                                Command="{Binding DataContext.AssignMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}" Margin="0,0,4,4" Padding="12,0" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </WrapPanel>
-
-                        <!-- МЫШЬ -->
-                        <WrapPanel Style="{StaticResource VisMouse}">
-                            <ItemsControl ItemsSource="{x:Static p:Catalog.MouseLabels}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
-                                                Command="{Binding DataContext.AssignMouseCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}" Margin="0,0,4,4" Padding="12,0" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </WrapPanel>
-
-                        <!-- LED (глобальные команды, как в оригинале) -->
-                        <StackPanel Style="{StaticResource VisLed}">
-                            <TextBlock Text="LED-режимы отправляются на устройство сразу (глобально, адрес 176) — не привязываются к кнопке."
-                                       Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                            <WrapPanel>
-                                <Button Style="{StaticResource Btn.Default}" Content="LED_Mode0" Command="{Binding SendLedCommand}" CommandParameter="0" Margin="0,0,4,4" />
-                                <Button Style="{StaticResource Btn.Default}" Content="LED_Mode1" Command="{Binding SendLedCommand}" CommandParameter="1" Margin="0,0,4,4" />
-                                <Button Style="{StaticResource Btn.Default}" Content="LED_Mode2" Command="{Binding SendLedCommand}" CommandParameter="2" Margin="0,0,4,4" />
+                            <!-- МЫШЬ -->
+                            <WrapPanel Style="{StaticResource VisMouse}">
+                                <ItemsControl ItemsSource="{x:Static p:Catalog.MouseLabels}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
+                                                    Command="{Binding DataContext.AssignMouseCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" Margin="0,0,4,4" Padding="12,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </WrapPanel>
-                        </StackPanel>
+
+                            <!-- LED (глобальные команды, как в оригинале) -->
+                            <StackPanel Style="{StaticResource VisLed}">
+                                <TextBlock Text="LED-режимы отправляются на устройство сразу (глобально, адрес 176) — не привязываются к кнопке."
+                                           Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Btn.Default}" Content="LED_Mode0" Command="{Binding SendLedCommand}" CommandParameter="0" Margin="0,0,4,4" />
+                                    <Button Style="{StaticResource Btn.Default}" Content="LED_Mode1" Command="{Binding SendLedCommand}" CommandParameter="1" Margin="0,0,4,4" />
+                                    <Button Style="{StaticResource Btn.Default}" Content="LED_Mode2" Command="{Binding SendLedCommand}" CommandParameter="2" Margin="0,0,4,4" />
+                                </WrapPanel>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -495,18 +558,16 @@
                 <StackPanel>
                     <TextBlock Text="{Binding OverlayTitle}" Style="{StaticResource T.Section}" />
 
-                    <!-- новый проект -->
                     <StackPanel Style="{StaticResource VisCreate}">
                         <TextBlock Text="Имя проекта" Style="{StaticResource T.Caption}" Margin="0,0,0,4" />
                         <TextBox Style="{StaticResource Input}" Text="{Binding NewProjectName, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Text="Шаблон устройства" Style="{StaticResource T.Caption}" Margin="0,10,0,4" />
+                        <TextBlock Text="Шаблон устройства (можно без шаблона)" Style="{StaticResource T.Caption}" Margin="0,10,0,4" />
                         <ListBox ItemsSource="{Binding NewTemplates}" SelectedItem="{Binding SelectedNewTemplate}"
                                  DisplayMemberPath="Name" MaxHeight="130"
                                  Style="{StaticResource List.Surface}" ItemContainerStyle="{StaticResource ListItem}"
                                  BorderBrush="{StaticResource B.Outline}" BorderThickness="1" />
                     </StackPanel>
 
-                    <!-- удаление -->
                     <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding OverlayDeleteText}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource T.Body}">
@@ -522,11 +583,9 @@
                         </TextBlock.Style>
                     </TextBlock>
 
-                    <!-- закрытие -->
                     <TextBlock Style="{StaticResource VisClose}" Text="{Binding OverlayCloseText}"
                                TextWrapping="Wrap" Margin="0,4,0,0" />
 
-                    <!-- кнопки -->
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
                         <Button Style="{StaticResource Btn.Primary}" Content="{Binding OverlayPrimaryText}"
                                 Command="{Binding ConfirmPrimaryCommand}" MinWidth="130" />

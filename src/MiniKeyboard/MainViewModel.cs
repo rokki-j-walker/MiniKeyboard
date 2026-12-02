@@ -89,6 +89,21 @@ public sealed class FieldItemVM : ObservableObject
     public bool IsEncoder => Model.Kind == ControlKind.Encoder;
     public string Display => (IsEncoder ? "◎ " : "") + Model.Label;
 
+    /// <summary>Позиция в сетке (для Grid.Row/Col).</summary>
+    public int Col => Model.Col;
+    public int Row => Model.Row;
+
+    public void RaisePosition()
+    {
+        Raise(nameof(Col));
+        Raise(nameof(Row));
+    }
+
+    /// <summary>Номера слотов — видны на карточке (авто-нумерация в ручных проектах).</summary>
+    public string SlotsText => Model.Kind == ControlKind.Button
+        ? (Model.Slots[0] is int s ? $"слот {s}" : "слот ?")
+        : $"слоты {(Model.Slots[0] is int a ? a.ToString() : "?")}/{(Model.Slots[1] is int b ? b.ToString() : "?")}/{(Model.Slots[2] is int c ? c.ToString() : "?")}";
+
     public ObservableCollection<TriggerItemVM> Triggers { get; } = new();
 }
 
@@ -101,6 +116,8 @@ public sealed class MainViewModel : ObservableObject
     private readonly DeviceService _device = new();
     private readonly FlashService _flash;
     private readonly List<DeviceTemplate> _templates;
+    private readonly DeviceTemplate _noTemplate = new() { Id = "", Name = "— Без шаблона —" };
+    private List<DeviceTemplate>? _newTemplates;
     private List<Project> _projects = new();
 
     private Project? _current;
@@ -113,6 +130,7 @@ public sealed class MainViewModel : ObservableObject
     private string _statusLine = "Готово";
     private bool _deviceOk;
     private string _deviceText = "Устройство не подключено";
+    private DeviceService.DeviceCandidate? _selectedDevice;
 
     private OverlayKind _overlay = OverlayKind.None;
     private string _newProjectName = "";
@@ -121,6 +139,9 @@ public sealed class MainViewModel : ObservableObject
 
     private string _category = "Keys";
     private bool _lCtrl, _lShift, _lAlt, _lWin, _rCtrl, _rShift, _rAlt, _rWin;
+
+    /// <summary>Пресеты размера сетки (квадратные).</summary>
+    public static readonly string[] GridPresets = { "2×2", "3×3", "4×4", "6×6", "8×8", "12×12", "16×16", "32×32" };
 
     public MainViewModel()
     {
@@ -136,7 +157,10 @@ public sealed class MainViewModel : ObservableObject
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 DeviceOk = ok;
-                DeviceText = ok ? "Устройство подключено (VID_1189&PID_8890)" : "Устройство не подключено";
+                DeviceText = ok
+                    ? $"Подключено: {(_selectedDevice?.Label ?? "макропад")}"
+                    : "Устройство не подключено";
+                RefreshDevices();
             });
 
         AddProjectCommand = new RelayCommand(_ => ShowCreateOverlay());
@@ -152,10 +176,14 @@ public sealed class MainViewModel : ObservableObject
         AssignKeyCommand = new RelayCommand(p => AssignKey((string)p!), _ => CanAssign);
         AssignMediaCommand = new RelayCommand(p => AssignMedia((string)p!), _ => CanAssign);
         AssignMouseCommand = new RelayCommand(p => AssignMouse((string)p!), _ => CanAssign);
-        ClearActionCommand = new RelayCommand(_ => ClearAction(), _ => CanAssign && SelectedActionText != "—");
+        ClearActionCommand = new RelayCommand(_ => ClearAction(), _ => CanAssign);
         SendLedCommand = new RelayCommand(p => SendLed(int.Parse((string)p!)), _ => _current is not null);
+        AddManualButtonCommand = new RelayCommand(_ => AddManualControl(ControlKind.Button), _ => _current is not null);
+        AddManualEncoderCommand = new RelayCommand(_ => AddManualControl(ControlKind.Encoder), _ => _current is not null);
+        RefreshDevicesCommand = new RelayCommand(_ => RefreshDevices());
 
         ReloadProjectsList();
+        RefreshDevices();
         if (_projects.Count > 0) LoadProject(_projects[0].Name);
     }
 
@@ -176,11 +204,47 @@ public sealed class MainViewModel : ObservableObject
     public ICommand AssignMouseCommand { get; }
     public ICommand ClearActionCommand { get; }
     public ICommand SendLedCommand { get; }
+    public ICommand AddManualButtonCommand { get; }
+    public ICommand AddManualEncoderCommand { get; }
+    public ICommand RefreshDevicesCommand { get; }
 
-    /// <summary>Запрос закрытия окна (поднимает окно, если есть несохранённое).</summary>
+    /// <summary>Запрос закрытия окна (поднимает оверлей, если есть несохранённое).</summary>
     public event Action? RequestClose;
-    /// <summary>Окно может закрываться (после подтверждения).</summary>
     public bool CloseApproved { get; set; }
+
+    // ---------- Устройства (список в шапке) ----------
+
+    public ObservableCollection<DeviceService.DeviceCandidate> Devices { get; } = new();
+
+    public DeviceService.DeviceCandidate? SelectedDevice
+    {
+        get => _selectedDevice;
+        set
+        {
+            if (!Set(ref _selectedDevice, value)) return;
+            if (value is not null) _device.SelectDevice(value.Path);
+        }
+    }
+
+    private void RefreshDevices()
+    {
+        var list = _device.GetCandidates();
+        Devices.Clear();
+        foreach (var d in list) Devices.Add(d);
+
+        DeviceService.DeviceCandidate? sel = null;
+        if (_selectedDevice is not null)
+            sel = list.FirstOrDefault(d => string.Equals(d.Path, _selectedDevice.Path, StringComparison.OrdinalIgnoreCase));
+        sel ??= list.FirstOrDefault();
+
+        _selectedDevice = sel;
+        Raise(nameof(SelectedDevice));
+        if (sel is not null) _device.SelectDevice(sel.Path);
+
+        StatusLine = list.Count > 0
+            ? $"Найдено устройств: {list.Count}"
+            : "Устройства не найдены — подключите и нажмите ↻";
+    }
 
     // ---------- Состояние списка/проекта ----------
 
@@ -188,7 +252,9 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<PaletteItemVM> Palette { get; } = new();
     public ObservableCollection<FieldItemVM> Field { get; } = new();
 
-    public List<DeviceTemplate> NewTemplates => _templates;
+    /// <summary>Шаблоны для создания: пункт «Без шаблона» + встроенные/пользовательские.</summary>
+    public List<DeviceTemplate> NewTemplates
+        => _newTemplates ??= new List<DeviceTemplate> { _noTemplate }.Concat(_templates).ToList();
 
     private ProjectItemVM? _selectedProjectItem;
 
@@ -206,6 +272,54 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsProjectLoaded => _current is not null;
     public string? CurrentProjectName => _current?.Name;
+
+    /// <summary>Проект без шаблона — ручной режим добавления.</summary>
+    public bool IsTemplateEmpty => string.IsNullOrEmpty(_current?.TemplateId);
+
+    // ---------- Сетка ----------
+
+    public string[] GridPresetList => GridPresets;
+    public int GridCols => _current?.GridCols ?? 4;
+    public int GridRows => _current?.GridRows ?? 4;
+
+    public string SelectedGridPreset
+    {
+        get => _current is null ? "" : $"{_current.GridCols}×{_current.GridRows}";
+        set
+        {
+            if (_current is null || string.IsNullOrEmpty(value)) return;
+            var parts = value.Split('×', 'x', 'X');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out int n) || n < 2) return;
+            if (_current.GridCols == n && _current.GridRows == n) return;
+            _current.GridCols = n;
+            _current.GridRows = n;
+            foreach (var c in _current.Controls)
+            {
+                c.Col = Math.Min(c.Col, n - 1);
+                c.Row = Math.Min(c.Row, n - 1);
+            }
+            MarkDirty();
+            StatusLine = $"Сетка {n}×{n}";
+        }
+    }
+
+    /// <summary>Индекс пресета сетки для бегунка (0=2×2 … 7=32×32).</summary>
+    public int GridPresetIndex
+    {
+        get
+        {
+            if (_current is null) return 2; // по умолчанию 4×4
+            int idx = Array.IndexOf(GridPresets, $"{_current.GridCols}×{_current.GridRows}");
+            return idx >= 0 ? idx : 2;
+        }
+        set
+        {
+            if (_current is null) return;
+            value = Math.Clamp(value, 0, GridPresets.Length - 1);
+            SelectedGridPreset = GridPresets[value];
+            Raise(nameof(GridPresetIndex));
+        }
+    }
 
     private void ReloadProjectsList()
     {
@@ -247,6 +361,17 @@ public sealed class MainViewModel : ObservableObject
         Field.Clear();
         if (_current is null) { Palette.Clear(); UpdateVisuals(); return; }
 
+        // миграция старых проектов (до сетки): все элементы в (0,0) → раскладываем потоком
+        if (_current.Controls.Count > 1 && _current.Controls.All(c => c.Col == 0 && c.Row == 0))
+        {
+            int cols = Math.Max(1, _current.GridCols);
+            for (int i = 0; i < _current.Controls.Count; i++)
+            {
+                _current.Controls[i].Col = i % cols;
+                _current.Controls[i].Row = i / cols;
+            }
+        }
+
         foreach (var ctrl in _current.Controls)
         {
             var item = new FieldItemVM { Model = ctrl };
@@ -255,7 +380,7 @@ public sealed class MainViewModel : ObservableObject
             Field.Add(item);
         }
 
-        // палитра = элементы шаблона, которых ещё нет в поле
+        // палитра = элементы шаблона, которых ещё нет в поле (в ручном режиме — пусто)
         var tpl = _templates.FirstOrDefault(t => t.Id == _current.TemplateId);
         Palette.Clear();
         if (tpl is not null)
@@ -374,26 +499,75 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = outcome.Lines[^1];
     }
 
-    // ---------- Поле / палитра (вызываются из окна: клик, DnD) ----------
+    // ---------- Поле / палитра (сетка; вызываются из окна) ----------
 
-    public void AddControlFromPalette(string defId, int index = -1)
+    /// <summary>Добавление из палитры: col/row = -1 → первая свободная ячейка.</summary>
+    public void AddControlFromPalette(string defId, int col = -1, int row = -1)
     {
         if (_current is null) return;
         var tpl = _templates.FirstOrDefault(t => t.Id == _current.TemplateId);
         var def = tpl?.Controls.FirstOrDefault(c => c.Id == defId);
         if (def is null || _current.Controls.Any(c => c.Id == defId)) return;
 
+        if (col < 0 || row < 0)
+            (col, row) = FindFreeCell();
+        col = Math.Clamp(col, 0, GridCols - 1);
+        row = Math.Clamp(row, 0, GridRows - 1);
+
+        FreeCellIfOccupied(col, row, except: null);
         var ctrl = new ProjectControl
         {
             Id = def.Id,
             Label = def.Label,
             Kind = def.Kind,
             Slots = (int?[])def.Slots.Clone(),
+            Col = col,
+            Row = row,
         };
-        if (index < 0 || index > _current.Controls.Count) _current.Controls.Add(ctrl);
-        else _current.Controls.Insert(index, ctrl);
+        _current.Controls.Add(ctrl);
         MarkDirty();
-        StatusLine = $"{def.Label} добавлен(а) в раскладку";
+        StatusLine = $"{def.Label} → ячейка {col + 1}×{row + 1}";
+    }
+
+    /// <summary>Ручное добавление в проект без шаблона: авто-слот, первая свободная ячейка.</summary>
+    private void AddManualControl(ControlKind kind)
+    {
+        if (_current is null) return;
+        var (col, row) = FindFreeCell();
+        string id;
+
+        if (kind == ControlKind.Button)
+        {
+            int max = _current.Controls
+                .Where(c => c.Kind == ControlKind.Button && c.Slots[0] is not null)
+                .Select(c => c.Slots[0]!.Value)
+                .DefaultIfEmpty(0)
+                .Max();
+            int slot = max + 1;
+            id = "mb" + Guid.NewGuid().ToString("N")[..8];
+            var ctrl = new ProjectControl
+            {
+                Id = id, Label = $"Кнопка {slot}", Kind = ControlKind.Button,
+                Slots = new int?[] { slot }, Col = col, Row = row,
+            };
+            _current.Controls.Add(ctrl);
+            MarkDirty();
+            StatusLine = $"{ctrl.Label} добавлена (слот {slot}) → {col + 1}×{row + 1}";
+        }
+        else
+        {
+            int encCount = _current.Controls.Count(c => c.Kind == ControlKind.Encoder);
+            int b = 13 + encCount * 3; // как в оригинале: первый энкодер = 13/14/15
+            id = "me" + Guid.NewGuid().ToString("N")[..8];
+            var ctrl = new ProjectControl
+            {
+                Id = id, Label = $"Крутилка {encCount + 1}", Kind = ControlKind.Encoder,
+                Slots = new int?[] { b, b + 1, b + 2 }, Col = col, Row = row,
+            };
+            _current.Controls.Add(ctrl);
+            MarkDirty();
+            StatusLine = $"{ctrl.Label} добавлена (слоты {b}/{b + 1}/{b + 2}) → {col + 1}×{row + 1}";
+        }
     }
 
     public void RemoveControlFromField(string id)
@@ -407,18 +581,60 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{ctrl.Label} удалён(а) из раскладки";
     }
 
-    public void MoveControlInField(string id, int toIndex)
+    /// <summary>Перемещение в ячейку; занятая ячейка — местами (swap).</summary>
+    public void MoveControlInField(string id, int col, int row)
     {
         if (_current is null) return;
-        int from = _current.Controls.FindIndex(c => c.Id == id);
-        if (from < 0) return;
-        if (toIndex < 0) toIndex = 0;
-        if (toIndex > _current.Controls.Count - 1) toIndex = _current.Controls.Count - 1;
-        if (from == toIndex) return;
-        var ctrl = _current.Controls[from];
-        _current.Controls.RemoveAt(from);
-        _current.Controls.Insert(toIndex, ctrl);
+        var ctrl = _current.Controls.FirstOrDefault(c => c.Id == id);
+        if (ctrl is null) return;
+        col = Math.Clamp(col, 0, GridCols - 1);
+        row = Math.Clamp(row, 0, GridRows - 1);
+        if (ctrl.Col == col && ctrl.Row == row) return;
+
+        var occupant = _current.Controls.FirstOrDefault(c => !ReferenceEquals(c, ctrl) && c.Col == col && c.Row == row);
+        if (occupant is not null)
+        {
+            occupant.Col = ctrl.Col;
+            occupant.Row = ctrl.Row;
+        }
+        ctrl.Col = col;
+        ctrl.Row = row;
         MarkDirty();
+        StatusLine = $"{ctrl.Label} → ячейка {col + 1}×{row + 1}";
+    }
+
+    private (int Col, int Row) FindFreeCell()
+    {
+        if (_current is null) return (0, 0);
+        int cols = Math.Max(1, GridCols), rows = Math.Max(1, GridRows);
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+                if (_current.Controls.All(x => x.Col != c || x.Row != r))
+                    return (c, r);
+        // сетка занята — за пределами (не должно случаться на практике)
+        int n = _current.Controls.Count;
+        return (n % cols, n / cols);
+    }
+
+    private void FreeCellIfOccupied(int col, int row, ProjectControl? except)
+    {
+        if (_current is null) return;
+        var occupant = _current.Controls.FirstOrDefault(
+            c => !ReferenceEquals(c, except) && c.Col == col && c.Row == row);
+        if (occupant is null) return;
+        var (fc, fr) = FindFreeCell();
+        // FindFreeCell может вернуть целевую ячейку (занята) — ищем обходом
+        if (fc == col && fr == row)
+        {
+            for (int r = 0; r < GridRows && fc == col && fr == row; r++)
+                for (int c = 0; c < GridCols && fc == col && fr == row; c++)
+                    if (_current.Controls.All(x => x.Col != c || x.Row != r || ReferenceEquals(x, occupant)) &&
+                        (c != col || r != row) &&
+                        _current.Controls.All(x => ReferenceEquals(x, occupant) || x.Col != c || x.Row != r))
+                    { fc = c; fr = r; }
+        }
+        occupant.Col = fc;
+        occupant.Row = fr;
     }
 
     // ---------- Сохранение / заливка / сброс ----------
@@ -572,24 +788,38 @@ public sealed class MainViewModel : ObservableObject
             StatusLine = "Проект с таким именем уже существует";
             return;
         }
-        var tpl = SelectedNewTemplate ?? _templates[0];
+
+        var tpl = SelectedNewTemplate;
+        bool empty = tpl is null || tpl.Id.Length == 0;
         var project = new Project
         {
             Name = name,
-            TemplateId = tpl.Id,
-            Controls = tpl.Controls.Select(c => new ProjectControl
-            {
-                Id = c.Id,
-                Label = c.Label,
-                Kind = c.Kind,
-                Slots = (int?[])c.Slots.Clone(),
-            }).ToList(),
+            TemplateId = empty ? "" : tpl!.Id,
+            Controls = empty
+                ? new List<ProjectControl>()
+                : tpl!.Controls.Select(c => new ProjectControl
+                {
+                    Id = c.Id,
+                    Label = c.Label,
+                    Kind = c.Kind,
+                    Slots = (int?[])c.Slots.Clone(),
+                }).ToList(),
         };
+
+        // первоначальная раскладка потоком по сетке
+        for (int i = 0; i < project.Controls.Count; i++)
+        {
+            project.Controls[i].Col = i % Math.Max(1, project.GridCols);
+            project.Controls[i].Row = i / Math.Max(1, project.GridCols);
+        }
+
         Storage.Save(project);
         Overlay = OverlayKind.None;
         ReloadProjectsList();
         LoadProject(name);
-        StatusLine = $"Проект «{name}» создан из шаблона «{tpl.Name}»";
+        StatusLine = empty
+            ? $"Проект «{name}» создан без шаблона — добавляйте кнопки кнопками над палитрой"
+            : $"Проект «{name}» создан из шаблона «{tpl!.Name}»";
     }
 
     private void DeleteProject()
@@ -748,6 +978,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var item in Field)
         {
             item.IsSelected = ReferenceEquals(item, _selectedField);
+            item.RaisePosition();
             foreach (var t in item.Triggers)
             {
                 var a = item.Model.GetAssignment(_currentLayer, t.TriggerId);
@@ -763,5 +994,9 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(IsLayer1)); Raise(nameof(IsLayer2)); Raise(nameof(IsLayer3));
         Raise(nameof(IsProjectLoaded));
         Raise(nameof(CurrentProjectName));
+        Raise(nameof(IsTemplateEmpty));
+        Raise(nameof(GridCols)); Raise(nameof(GridRows));
+        Raise(nameof(SelectedGridPreset));
+        Raise(nameof(GridPresetIndex));
     }
 }
