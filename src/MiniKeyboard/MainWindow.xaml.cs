@@ -2,9 +2,12 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using MiniKeyboard.Services;
 using MiniKeyboard.ViewModels;
 
 namespace MiniKeyboard;
@@ -72,13 +75,18 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    // ===== состояние =====
     private readonly MainViewModel _vm = new();
     private readonly System.Windows.Threading.DispatcherTimer _timer;
 
-    // ===== состояние сетки и drag & drop =====
     private double _cell = 104;
     private Point _dragStart;
     private bool _dragActive;
+    private bool _dragOverLogged;
+
+    // «призрак» перетаскивания и подсветка ячейки
+    private DragGhostAdorner? _ghost;
+    private Border? _cellHighlight;
 
     public MainWindow()
     {
@@ -86,6 +94,8 @@ public partial class MainWindow : Window
         DataContext = _vm;
         _vm.RequestClose += () => Close();
         _vm.PropertyChanged += OnVmPropertyChanged;
+        DragDrop.AddGiveFeedbackHandler(PaletteList, OnGiveFeedback);
+        DragDrop.AddGiveFeedbackHandler(FieldItems, OnGiveFeedback);
 
         _timer = new System.Windows.Threading.DispatcherTimer
         {
@@ -139,6 +149,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateGridLayout()
     {
+        HideCellHighlight(); // позиции устарели
         var grid = FindChild<Grid>(FieldItems);
         if (grid is null) return;
 
@@ -230,11 +241,24 @@ public partial class MainWindow : Window
             Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
 
         var item = GetPaletteItem(e.OriginalSource as DependencyObject);
-        if (item is null || item.InField) return;
+        if (item is null) return;
+        if (item.InField)
+        {
+            _vm.Notify($"«{item.Display}» уже в поле — этот элемент добавить повторно нельзя");
+            return;
+        }
 
         _dragActive = true;
+        _dragOverLogged = false;
+        StartGhost(item.Display);
+        _vm.Notify($"DnD: перетаскивание «{item.Display}» → поле");
         try { DragDrop.DoDragDrop(PaletteList, item, DragDropEffects.Copy); }
-        finally { _dragActive = false; }
+        finally
+        {
+            _dragActive = false;
+            StopGhost();
+            HideCellHighlight();
+        }
     }
 
     private PaletteItemVM? GetPaletteItem(DependencyObject? src)
@@ -247,6 +271,7 @@ public partial class MainWindow : Window
     private void PaletteList_DragOver(object sender, DragEventArgs e)
     {
         // сюда можно только перетащить элемент из поля (удаление)
+        HideCellHighlight();
         e.Effects = e.Data.GetDataPresent(typeof(FieldItemVM)) ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
@@ -254,7 +279,10 @@ public partial class MainWindow : Window
     private void PaletteList_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(typeof(FieldItemVM)) is FieldItemVM item)
+        {
+            _vm.Notify($"DnD: удаление «{item.Display}» (перетащено в палитру)");
             _vm.RemoveControlFromField(item.Model.Id);
+        }
         e.Handled = true;
     }
 
@@ -273,8 +301,16 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is not FieldItemVM item) return;
 
         _dragActive = true;
+        _dragOverLogged = false;
+        StartGhost(item.Display);
+        _vm.Notify($"DnD: перемещение «{item.Display}» по сетке");
         try { DragDrop.DoDragDrop(FieldItems, item, DragDropEffects.Move); }
-        finally { _dragActive = false; }
+        finally
+        {
+            _dragActive = false;
+            StopGhost();
+            HideCellHighlight();
+        }
     }
 
     private void Field_DragOver(object sender, DragEventArgs e)
@@ -284,12 +320,36 @@ public partial class MainWindow : Window
                   : e.Data.GetDataPresent(typeof(FieldItemVM)) ? DragDropEffects.Move
                   : DragDropEffects.None;
         e.Handled = true;
+
+        if (e.Effects == DragDropEffects.None) return;
+        if (!_dragOverLogged)
+        {
+            _dragOverLogged = true;
+            _vm.Notify("DnD: курсор над полем — отпустите для добавления/перемещения");
+        }
+
+        // подсветка целевой ячейки
+        var grid = FindChild<Grid>(FieldItems);
+        if (grid is null || _cell <= 0) return;
+        var pos = e.GetPosition(grid);
+        int cols = Math.Max(1, _vm.GridCols);
+        int rows = Math.Max(1, _vm.GridRows);
+        int col = Math.Clamp((int)(pos.X / _cell), 0, cols - 1);
+        int row = Math.Clamp((int)(pos.Y / _cell), 0, rows - 1);
+        ShowCellHighlight(col, row);
     }
+
+    private void Field_DragLeave(object sender, DragEventArgs e) => HideCellHighlight();
 
     private void Field_Drop(object sender, DragEventArgs e)
     {
+        HideCellHighlight();
         var grid = FindChild<Grid>(FieldItems);
-        if (grid is null || _cell <= 0) return;
+        if (grid is null || _cell <= 0)
+        {
+            _vm.Notify("DnD: сброс невозможен — сетка поля не готова");
+            return;
+        }
 
         var pos = e.GetPosition(grid);
         int cols = Math.Max(1, _vm.GridCols);
@@ -297,11 +357,224 @@ public partial class MainWindow : Window
         int col = Math.Clamp((int)(pos.X / _cell), 0, cols - 1);
         int row = Math.Clamp((int)(pos.Y / _cell), 0, rows - 1);
 
+        string formats = string.Join(",", e.Data.GetFormats());
+        _vm.Notify($"DnD: сброс → ячейка {col + 1}×{row + 1} (данные: {formats})");
+
         if (e.Data.GetData(typeof(PaletteItemVM)) is PaletteItemVM palette)
             _vm.AddControlFromPalette(palette.Def.Id, col, row);
         else if (e.Data.GetData(typeof(FieldItemVM)) is FieldItemVM field)
             _vm.MoveControlInField(field.Model.Id, col, row);
+        else
+            _vm.Notify("DnD: сброс — непонятный формат данных: " + formats);
 
         e.Handled = true;
+    }
+
+    // ================= «Призрак» перетаскивания (как в проводнике) =================
+
+    private void StartGhost(string text)
+    {
+        StopGhost();
+        var layer = AdornerLayer.GetAdornerLayer(this);
+        if (layer is null) return;
+
+        var visual = new Border
+        {
+            Background = (Brush)FindResource("B.SurfaceAlt"),
+            BorderBrush = (Brush)FindResource("B.Primary"),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 6, 10, 6),
+            Opacity = 0.92,
+            IsHitTestVisible = false,
+            Child = new TextBlock
+            {
+                Text = text,
+                Foreground = (Brush)FindResource("B.Text"),
+                FontSize = 13,
+            },
+        };
+        _ghost = new DragGhostAdorner(this, visual);
+        layer.Add(_ghost);
+        MoveGhost();
+    }
+
+    private void MoveGhost()
+    {
+        if (_ghost is null) return;
+        var p = Mouse.GetPosition(this);
+        p.Offset(14, 10); // лёгкий сдвиг, чтобы не закрывать курсор
+        _ghost.Update(p);
+    }
+
+    private void StopGhost()
+    {
+        if (_ghost is null) return;
+        AdornerLayer.GetAdornerLayer(this)?.Remove(_ghost);
+        _ghost = null;
+    }
+
+    private void OnGiveFeedback(object sender, GiveFeedbackEventArgs e) => MoveGhost();
+
+    // ================= Подсветка целевой ячейки =================
+
+    private void ShowCellHighlight(int col, int row)
+    {
+        if (_cellHighlight is null)
+        {
+            _cellHighlight = new Border
+            {
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+                Background = new SolidColorBrush(Color.FromArgb(55, 59, 130, 246)),
+                BorderBrush = (Brush)FindResource("B.Primary"),
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(4),
+            };
+            FieldCanvas.Children.Add(_cellHighlight);
+        }
+
+        double x = col * _cell - FieldScroll.HorizontalOffset;
+        double y = row * _cell - FieldScroll.VerticalOffset;
+        if (x + _cell <= 0 || y + _cell <= 0 ||
+            x >= FieldScroll.ViewportWidth || y >= FieldScroll.ViewportHeight)
+        {
+            _cellHighlight.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _cellHighlight.Width = _cell;
+        _cellHighlight.Height = _cell;
+        _cellHighlight.Margin = new Thickness(x, y, 0, 0);
+        _cellHighlight.Visibility = Visibility.Visible;
+    }
+
+    private void HideCellHighlight()
+    {
+        if (_cellHighlight is not null) _cellHighlight.Visibility = Visibility.Collapsed;
+    }
+
+    // ================= Бегунок сетки: плавное перетаскивание с любой точки трека =================
+
+    private bool _sliderDragging;
+
+    private void ScaleSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // если нажали на сам кружок-ползунок — пусть тащит его штатный Thumb
+        if (e.OriginalSource is DependencyObject src && FindAncestor<Thumb>(src) is not null) return;
+
+        var slider = (Slider)sender;
+        _sliderDragging = true;
+        slider.CaptureMouse();
+        UpdateSliderFromPoint(slider, e.GetPosition(slider));
+        e.Handled = true; // гасим стандартный «прыжок» — едем плавно
+    }
+
+    private void ScaleSlider_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_sliderDragging) return;
+        var slider = (Slider)sender;
+        if (!slider.IsMouseCaptured) { _sliderDragging = false; return; }
+        UpdateSliderFromPoint(slider, e.GetPosition(slider));
+    }
+
+    private void ScaleSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_sliderDragging) return;
+        var slider = (Slider)sender;
+        if (slider.IsMouseCaptured) slider.ReleaseMouseCapture();
+        _sliderDragging = false;
+    }
+
+    private void UpdateSliderFromPoint(Slider slider, Point p)
+    {
+        double t = Math.Clamp(p.X / Math.Max(slider.ActualWidth, 1), 0, 1);
+        int idx = (int)Math.Round(t * (slider.Maximum - slider.Minimum) + slider.Minimum);
+        if (Math.Abs(slider.Value - idx) > 0.01) slider.Value = idx; // TwoWay → VM → сетка
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T t) return t;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    // ================= Колесо = масштаб, зажатое колесо = панорама поля =================
+
+    private void Field_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // колесо над полем меняет масштаб сетки; скролл — зажатым колесом или скроллбарами
+        e.Handled = true;
+        int step = e.Delta > 0 ? 1 : -1;
+        _vm.GridPresetIndex = Math.Clamp(_vm.GridPresetIndex + step, 0, 7);
+    }
+
+    private bool _panning;
+    private Point _panStart;
+    private double _panH, _panV;
+
+    private void Field_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle) return; // панорама — только средней кнопкой
+        _panning = true;
+        ((UIElement)sender).CaptureMouse();
+        _panStart = e.GetPosition(FieldScroll);
+        _panH = FieldScroll.HorizontalOffset;
+        _panV = FieldScroll.VerticalOffset;
+        e.Handled = true;
+    }
+
+    private void Field_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_panning) return;
+        var p = e.GetPosition(FieldScroll);
+        FieldScroll.ScrollToHorizontalOffset(_panH - (p.X - _panStart.X));
+        FieldScroll.ScrollToVerticalOffset(_panV - (p.Y - _panStart.Y));
+    }
+
+    private void Field_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle || !_panning) return;
+        _panning = false;
+        ((UIElement)sender).ReleaseMouseCapture();
+    }
+
+    // ===== адорнер-призрак =====
+    private sealed class DragGhostAdorner : Adorner
+    {
+        private readonly UIElement _child;
+        private Point _position;
+
+        public DragGhostAdorner(UIElement adornedElement, UIElement child) : base(adornedElement)
+        {
+            _child = child;
+            AddVisualChild(child);
+            IsHitTestVisible = false;
+        }
+
+        protected override int VisualChildrenCount => 1;
+
+        protected override Visual GetVisualChild(int index) => _child;
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            _child.Measure(constraint);
+            return _child.DesiredSize;
+        }
+
+        protected override Size ArrangeOverride(Size size)
+        {
+            _child.Arrange(new Rect(_position, _child.DesiredSize));
+            return size;
+        }
+
+        public void Update(Point position)
+        {
+            _position = position;
+            InvalidateArrange();
+        }
     }
 }

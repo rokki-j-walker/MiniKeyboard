@@ -358,7 +358,7 @@
                                 <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False" Opacity="0" />
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb Width="16" Height="16" Focusable="False">
+                                <Thumb Width="18" Height="18" Focusable="False">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Ellipse Fill="{StaticResource B.Primary}"

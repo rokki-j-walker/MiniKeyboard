@@ -380,12 +380,26 @@ public sealed class MainViewModel : ObservableObject
             Field.Add(item);
         }
 
-        // палитра = элементы шаблона, которых ещё нет в поле (в ручном режиме — пусто)
+        // палитра = элементы шаблона, которых ещё нет в поле;
+        // в ручном режиме (проект без шаблона) — две перетаскиваемые плитки
         var tpl = _templates.FirstOrDefault(t => t.Id == _current.TemplateId);
         Palette.Clear();
         if (tpl is not null)
+        {
             foreach (var def in tpl.Controls)
                 Palette.Add(new PaletteItemVM { Def = def });
+        }
+        else
+        {
+            Palette.Add(new PaletteItemVM
+            {
+                Def = new ControlDef { Id = NewButtonTile, Label = "Кнопка", Kind = ControlKind.Button },
+            });
+            Palette.Add(new PaletteItemVM
+            {
+                Def = new ControlDef { Id = NewEncoderTile, Label = "Крутилка", Kind = ControlKind.Encoder },
+            });
+        }
 
         UpdateVisuals();
     }
@@ -501,6 +515,13 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Поле / палитра (сетка; вызываются из окна) ----------
 
+    /// <summary>Сообщение в статус-бар + в лог (для трассировки DnD и не только).</summary>
+    public void Notify(string message)
+    {
+        Storage.Log(message);
+        StatusLine = message;
+    }
+
     private void AddFieldItem(ProjectControl ctrl)
     {
         var item = new FieldItemVM { Model = ctrl };
@@ -509,13 +530,32 @@ public sealed class MainViewModel : ObservableObject
         Field.Add(item);
     }
 
+    /// <summary>Специальные id плиток палитры для ручного режима (проект без шаблона).</summary>
+    public const string NewButtonTile = "__new_button__";
+    public const string NewEncoderTile = "__new_encoder__";
+
     /// <summary>Добавление из палитры: col/row = -1 → первая свободная ячейка.</summary>
     public void AddControlFromPalette(string defId, int col = -1, int row = -1)
     {
-        if (_current is null) return;
+        if (_current is null) { Notify("DnD: нет загруженного проекта"); return; }
+
+        // плитки ручного режима: каждое перетаскивание создаёт НОВУЮ кнопку/крутилку
+        if (defId == NewButtonTile || defId == NewEncoderTile)
+        {
+            AddManualControl(defId == NewButtonTile ? ControlKind.Button : ControlKind.Encoder, col, row);
+            return;
+        }
+
         var tpl = _templates.FirstOrDefault(t => t.Id == _current.TemplateId);
         var def = tpl?.Controls.FirstOrDefault(c => c.Id == defId);
-        if (def is null || _current.Controls.Any(c => c.Id == defId)) return;
+        if (def is null || _current.Controls.Any(c => c.Id == defId))
+        {
+            string why = tpl is null ? "в проекте нет шаблона — используйте плитки «Кнопка»/«Крутилка»"
+                : _current.Controls.Any(c => c.Id == defId) ? "элемент уже в поле"
+                : "элемент не найден в шаблоне";
+            Notify($"Добавление пропущено: {why}");
+            return;
+        }
 
         if (col < 0 || row < 0)
             (col, row) = FindFreeCell();
@@ -538,11 +578,20 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{def.Label} → ячейка {col + 1}×{row + 1}";
     }
 
-    /// <summary>Ручное добавление в проект без шаблона: авто-слот, первая свободная ячейка.</summary>
-    private void AddManualControl(ControlKind kind)
+    /// <summary>Ручное добавление в проект без шаблона: авто-слот, заданная или первая свободная ячейка.</summary>
+    private void AddManualControl(ControlKind kind, int col = -1, int row = -1)
     {
         if (_current is null) return;
-        var (col, row) = FindFreeCell();
+        if (col < 0 || row < 0)
+        {
+            (col, row) = FindFreeCell();
+        }
+        else
+        {
+            col = Math.Clamp(col, 0, GridCols - 1);
+            row = Math.Clamp(row, 0, GridRows - 1);
+            FreeCellIfOccupied(col, row, except: null);
+        }
         string id;
 
         if (kind == ControlKind.Button)
