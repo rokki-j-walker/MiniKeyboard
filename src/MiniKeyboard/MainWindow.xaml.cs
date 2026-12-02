@@ -83,7 +83,8 @@ public partial class MainWindow : Window
     }
 
     // ===== состояние =====
-    private readonly MainViewModel _vm = new();
+    private readonly ThemeService _theme = new();
+    private readonly MainViewModel _vm;
     private readonly System.Windows.Threading.DispatcherTimer _timer;
 
     private double _cell = 104;
@@ -98,6 +99,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _vm = new MainViewModel(new WpfUiDispatcher(), _theme);
         DataContext = _vm;
         _vm.RequestClose += () => Close();
         _vm.RequestExport += ShowExportDialog;
@@ -106,7 +108,10 @@ public partial class MainWindow : Window
         DragDrop.AddGiveFeedbackHandler(PaletteList, OnGiveFeedback);
         DragDrop.AddGiveFeedbackHandler(FieldItems, OnGiveFeedback);
 
-        ThemeService.Apply(Storage.Settings.Theme == "light"); // восстановить тему из настроек
+        WpfThemeService.Attach(_theme); // применить сохранённую тему (светлая/тёмная)
+        // WPF-ввод (клавиши/мышь) шлёт CommandManager.RequerySuggested → пробрасываем в Core-команды
+        System.Windows.Input.CommandManager.RequerySuggested += (_, _) =>
+            RelayCommand.InvalidateRequerySuggested();
 
         _timer = new System.Windows.Threading.DispatcherTimer
         {

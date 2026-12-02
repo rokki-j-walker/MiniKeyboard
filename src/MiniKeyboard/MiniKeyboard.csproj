@@ -15,4 +15,8 @@
     <Description>Конструктор и прошивальщик USB-клавиатур (макропадов)</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\MiniKeyboard.Core\MiniKeyboard.Core.csproj" />
+  </ItemGroup>
+
 </Project>

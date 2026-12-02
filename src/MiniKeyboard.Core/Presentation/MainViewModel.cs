@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using MiniKeyboard.Abstractions;
 using MiniKeyboard.Models;
 using MiniKeyboard.Protocol;
 using MiniKeyboard.Services;
@@ -40,10 +41,15 @@ public sealed class RelayCommand : ICommand
     public bool CanExecute(object? p) => _canExecute?.Invoke(p) ?? true;
     public void Execute(object? p) => _execute(p);
 
+    /// <summary>Замена WPF CommandManager: общий сигнал «пересчитать CanExecute».</summary>
+    public static event EventHandler? RequerySuggested;
+
+    public static void InvalidateRequerySuggested() => RequerySuggested?.Invoke(null, EventArgs.Empty);
+
     public event EventHandler? CanExecuteChanged
     {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
+        add => RequerySuggested += value;
+        remove => RequerySuggested -= value;
     }
 }
 
@@ -117,6 +123,8 @@ public enum OverlayKind { None, Create, Delete, Close, FlashConfirm, History }
 
 public sealed class MainViewModel : ObservableObject
 {
+    private readonly IUiDispatcher _dispatcher;
+    private readonly IThemeService _theme;
     private readonly DeviceService _device = new();
     private readonly FlashService _flash;
     private readonly ObserverService _observer = new();
@@ -173,8 +181,10 @@ public sealed class MainViewModel : ObservableObject
     public const string NewButtonTile = "__new_button__";
     public const string NewEncoderTile = "__new_encoder__";
 
-    public MainViewModel()
+    public MainViewModel(IUiDispatcher dispatcher, IThemeService theme)
     {
+        _dispatcher = dispatcher;
+        _theme = theme;
         _templates = Storage.LoadTemplates();
         _flash = new FlashService(_device);
 
@@ -216,7 +226,7 @@ public sealed class MainViewModel : ObservableObject
         ExportProjectCommand = new RelayCommand(_ => RequestExport?.Invoke(), _ => _current is not null);
         ImportProjectCommand = new RelayCommand(_ => RequestImport?.Invoke());
         LoadSnapshotCommand = new RelayCommand(p => LoadSnapshot((string)p!), _ => _current is not null);
-        ThemeCommand = new RelayCommand(_ => ThemeService.Toggle());
+        ThemeCommand = new RelayCommand(_ => _theme.Toggle());
         LangCommand = new RelayCommand(_ => LangService.Toggle());
         ClearFieldCommand = new RelayCommand(_ => ClearField(), _ => _current is { Controls.Count: > 0 });
         CopyCommand = new RelayCommand(_ => CopySelection(), _ => SelectedCount > 0);
@@ -236,8 +246,7 @@ public sealed class MainViewModel : ObservableObject
             LoadProject(_projects[0].Name);
     }
 
-    private static void RunOnUi(Action action)
-        => System.Windows.Application.Current?.Dispatcher.BeginInvoke(action);
+    private void RunOnUi(Action action) => _dispatcher.Post(action);
 
     // ---------- Команды ----------
 
@@ -619,7 +628,7 @@ public sealed class MainViewModel : ObservableObject
                                ?? _selectedField.Triggers[0];
 
         UpdateVisuals();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = SelectedCount > 0 ? $"Выделено рамкой: {SelectedCount}" : "Рамка не захватила элементов";
     }
 
@@ -631,7 +640,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedTrigger = null;
         _extraSelected.Clear();
         UpdateVisuals();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = "Выделение снято";
     }
 
@@ -900,7 +909,7 @@ public sealed class MainViewModel : ObservableObject
             var src = _current.Controls.FirstOrDefault(c => c.Id == id);
             if (src is not null) _clipboard.Add(CloneControl(src));
         }
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = _clipboard.Count == 1 ? "Скопировано: 1 элемент" : $"Скопировано элементов: {_clipboard.Count}";
     }
 
@@ -917,7 +926,7 @@ public sealed class MainViewModel : ObservableObject
             if (src is not null) _clipboard.Add(CloneControl(src));
         }
         foreach (var id in ids) RemoveControlFromField(id);
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = _clipboard.Count == 1 ? "Вырезано: 1 элемент" : $"Вырезано элементов: {_clipboard.Count}";
     }
 
@@ -975,7 +984,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         MarkDirty();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = skipped > 0
             ? $"Вставлено: {pasted}, пропущено (занято/дубль): {skipped}"
             : pasted == 1 ? "Вставлено: 1 элемент" : $"Вставлено элементов: {pasted}";
@@ -1120,7 +1129,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedTrigger = null;
         _extraSelected.Clear();
         RebuildField();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = "Отменено (Undo)";
     }
 
@@ -1137,7 +1146,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedTrigger = null;
         _extraSelected.Clear();
         RebuildField();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = "Возвращено (Redo)";
     }
 
@@ -1155,7 +1164,7 @@ public sealed class MainViewModel : ObservableObject
         IsDirty = true;
         Storage.SaveDraft(_current);
         UpdateVisuals();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
     }
 
     /// <summary>Шаг 1 «Сохранить и залить»: сохранить файл и показать план заливки.</summary>
@@ -1166,7 +1175,7 @@ public sealed class MainViewModel : ObservableObject
         Storage.Save(_current);
         Storage.DeleteDraft(_current.Name);
         IsDirty = false;
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
 
         if (!_device.IsConnected)
         {
@@ -1188,7 +1197,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null || _isFlashing) return;
         _isFlashing = true;
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         try
         {
             StatusLine = "Заливка…";
@@ -1207,7 +1216,7 @@ public sealed class MainViewModel : ObservableObject
         finally
         {
             _isFlashing = false;
-            CommandManager.InvalidateRequerySuggested();
+            RelayCommand.InvalidateRequerySuggested();
         }
     }
 
@@ -1224,7 +1233,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedTrigger = null;
         _extraSelected.Clear();
         RebuildField();
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = "Откат к последней сохранённой конфигурации";
     }
 
@@ -1253,7 +1262,7 @@ public sealed class MainViewModel : ObservableObject
         _extraSelected.Clear();
         RebuildField();
         Overlay = OverlayKind.None;
-        CommandManager.InvalidateRequerySuggested();
+        RelayCommand.InvalidateRequerySuggested();
         StatusLine = $"Снапшот загружен ({snap.Controls.Count} элементов) — проверьте и залейте";
     }
 
@@ -1301,7 +1310,7 @@ public sealed class MainViewModel : ObservableObject
             Raise(nameof(OverlayPrimaryText));
             Raise(nameof(OverlayDangerText));
             Raise(nameof(ShowDangerButton));
-            CommandManager.InvalidateRequerySuggested();
+            RelayCommand.InvalidateRequerySuggested();
         }
     }
 
@@ -1456,7 +1465,7 @@ public sealed class MainViewModel : ObservableObject
             UpdateVisuals();
             Raise(nameof(IsProjectLoaded));
             Raise(nameof(CurrentProjectName));
-            CommandManager.InvalidateRequerySuggested();
+            RelayCommand.InvalidateRequerySuggested();
         }
         ReloadProjectsList();
         if (_projects.Count > 0 && _current is null)

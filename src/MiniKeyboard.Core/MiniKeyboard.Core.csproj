@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Без UseWPF/UseWindowsForms: Core не ссылается на UI-фреймворки -->
+    <Description>Логика MiniKeyboard: модели, протокол, HID, хранение, ViewModel</Description>
+  </PropertyGroup>
+
+</Project>
