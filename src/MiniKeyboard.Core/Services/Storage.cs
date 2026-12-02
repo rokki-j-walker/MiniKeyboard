@@ -14,6 +14,8 @@ public sealed class AppSettings
     public string Language { get; set; } = "ru";
     /// <summary>Масштаб поля (MK-29): UI-настройка, в проект не пишется.</summary>
     public double FieldZoom { get; set; } = 1.0;
+    /// <summary>Выбранное устройство — переживает перезапуск (MK-16).</summary>
+    public string? SelectedDevicePath { get; set; }
 }
 
 /// <summary>

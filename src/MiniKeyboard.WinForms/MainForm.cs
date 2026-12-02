@@ -386,6 +386,23 @@ public partial class MainForm : Form
             _ppValues.Add(val);
         }
 
+        // MK-16: привязка проекта к устройству — контекстное меню по строке «Привязка»
+        var bindMenu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
+        var miBind = new ToolStripMenuItem("Привязать к выбранному устройству");
+        miBind.Click += (_, _) => _vm.BindToSelectedDevice();
+        var miUnbind = new ToolStripMenuItem("Снять привязку по серийнику");
+        miUnbind.Click += (_, _) => _vm.UnbindDevice();
+        bindMenu.Items.Add(miBind);
+        bindMenu.Items.Add(miUnbind);
+        bindMenu.Opening += (_, _) =>
+        {
+            miBind.Enabled = _vm.IsProjectLoaded && _vm.SelectedDevice is not null;
+            miUnbind.Enabled = _vm.IsProjectLoaded;
+        };
+        _ppValues[3].ContextMenuStrip = bindMenu;
+        _ppValues[3].Cursor = Cursors.Hand;
+        _tip.SetToolTip(_ppValues[3], "Привязка проекта к устройству — правый клик");
+
         // ---- ДОСТУПНЫЕ КНОВКИ (бывш. ПАЛИТРА) ----
         _lblPalette = MakeSectionLabel("ДОСТУПНЫЕ КНОВКИ");
         _palette = new PalettePanel();

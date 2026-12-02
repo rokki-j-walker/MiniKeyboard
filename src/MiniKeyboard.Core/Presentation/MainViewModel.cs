@@ -329,7 +329,17 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!Set(ref _selectedDevice, value)) return;
             _observer.InvalidateDeviceCache(); // выбрано другое устройство → перепроверить фильтр VID (MK-01)
-            if (value is not null) _device.SelectDevice(value.Path);
+            if (value is not null)
+            {
+                _device.SelectDevice(value.Path);
+                // MK-16: выбор переживает перезапуск
+                if (!string.Equals(Storage.Settings.SelectedDevicePath, value.Path, StringComparison.OrdinalIgnoreCase))
+                {
+                    Storage.Settings.SelectedDevicePath = value.Path;
+                    Storage.SaveSettings();
+                }
+            }
+            Raise(nameof(PassportBinding)); // индикация несовпадения привязки (MK-16)
         }
     }
 
@@ -340,18 +350,35 @@ public sealed class MainViewModel : ObservableObject
         Devices.Clear();
         foreach (var d in list) Devices.Add(d);
 
+        ApplyDeviceSelection(list); // MK-16: привязка проекта → сохранённый путь → текущий → первый
+        Raise(nameof(PassportBinding)); // привязка могла «найтись» (MK-16)
+
+        StatusLine = list.Count > 0
+            ? $"Найдено устройств: {list.Count}"
+            : "Устройства не найдены — подключите и нажмите ↻";
+    }
+
+    /// <summary>
+    /// Выбрать устройство: приоритет — привязка текущего проекта (Serial) →
+    /// сохранённый путь (MK-16) → текущий выбор → первый доступный.
+    /// </summary>
+    private void ApplyDeviceSelection(List<DeviceService.DeviceCandidate>? list = null)
+    {
+        list ??= _device.GetCandidates();
         DeviceService.DeviceCandidate? sel = null;
-        if (_selectedDevice is not null)
+
+        var serial = _current?.Binding.Serial;
+        if (!string.IsNullOrWhiteSpace(serial))
+            sel = list.FirstOrDefault(d => string.Equals(d.Serial, serial, StringComparison.OrdinalIgnoreCase));
+        if (sel is null && !string.IsNullOrWhiteSpace(Storage.Settings.SelectedDevicePath))
+            sel = list.FirstOrDefault(d => string.Equals(d.Path, Storage.Settings.SelectedDevicePath, StringComparison.OrdinalIgnoreCase));
+        if (sel is null && _selectedDevice is not null)
             sel = list.FirstOrDefault(d => string.Equals(d.Path, _selectedDevice.Path, StringComparison.OrdinalIgnoreCase));
         sel ??= list.FirstOrDefault();
 
         _selectedDevice = sel;
         Raise(nameof(SelectedDevice));
         if (sel is not null) _device.SelectDevice(sel.Path);
-
-        StatusLine = list.Count > 0
-            ? $"Найдено устройств: {list.Count}"
-            : "Устройства не найдены — подключите и нажмите ↻";
     }
 
     // ---------- Состояние списка/проекта ----------
@@ -518,6 +545,8 @@ public sealed class MainViewModel : ObservableObject
         RebuildField();
         Raise(nameof(IsProjectLoaded));
         Raise(nameof(CurrentProjectName));
+        ApplyDeviceSelection(); // MK-16: применить привязку проекта (Serial)
+        Raise(nameof(PassportBinding));
         StatusLine = draft is not null
             ? $"Проект «{name}» загружен (есть несохранённые изменения)"
             : $"Проект «{name}» загружен";
@@ -592,9 +621,40 @@ public sealed class MainViewModel : ObservableObject
 
     public string PassportUpdated => _current?.UpdatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 
-    public string PassportBinding => _current is null
-        ? "—"
-        : $"{_current.Binding.Vid}:{_current.Binding.Pid}";
+    public string PassportBinding
+    {
+        get
+        {
+            if (_current is null) return "—";
+            string vidPid = $"{_current.Binding.Vid}:{_current.Binding.Pid}";
+            var serial = _current.Binding.Serial;
+            if (string.IsNullOrWhiteSpace(serial)) return vidPid;
+            // MK-16: индикация несовпадения привязки с выбранным устройством
+            bool match = _selectedDevice is not null &&
+                string.Equals(_selectedDevice.Serial, serial, StringComparison.OrdinalIgnoreCase);
+            return match ? $"{vidPid} · {serial}" : $"{vidPid} · {serial} ⚠ другое устройство";
+        }
+    }
+
+    /// <summary>Привязать текущий проект к выбранному устройству (MK-16).</summary>
+    public void BindToSelectedDevice()
+    {
+        if (_current is null || _selectedDevice is null) return;
+        _current.Binding.Serial = _selectedDevice.Serial;
+        MarkDirty();
+        Raise(nameof(PassportBinding));
+        StatusLine = $"Проект привязан к «{_selectedDevice.Label}»";
+    }
+
+    /// <summary>Снять привязку по серийнику (остаётся VID:PID) (MK-16).</summary>
+    public void UnbindDevice()
+    {
+        if (_current is null || _current.Binding.Serial is null) return;
+        _current.Binding.Serial = null;
+        MarkDirty();
+        Raise(nameof(PassportBinding));
+        StatusLine = "Привязка по серийнику снята";
+    }
 
     public int PassportSnapshots => _current is null ? 0 : Storage.ListSnapshots(_current.Name).Count;
 

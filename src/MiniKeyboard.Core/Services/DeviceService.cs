@@ -247,7 +247,10 @@ public sealed class DeviceService : IDisposable
     }
 
     /// <summary>Кандидат интерфейса конфига (один инстанс MI_01 = одно физическое устройство).</summary>
-    public sealed record DeviceCandidate(string Path, string Label);
+    /// <param name="Path">Путь интерфейса.</param>
+    /// <param name="Label">Метка для списка.</param>
+    /// <param name="Serial">Серийный идентификатор (инстанс устройства) — для привязки проекта (MK-16).</param>
+    public sealed record DeviceCandidate(string Path, string Label, string Serial);
 
     /// <summary>Выбранный в списке путь устройства; null = любое доступное.</summary>
     public string? SelectedPath { get; set; }
@@ -300,7 +303,7 @@ public sealed class DeviceService : IDisposable
             string instance = (b > 0 && c > b) ? path.Substring(b + 1, c - b - 1) : path;
             var parts = instance.Split('&');
             string tag = parts.Length > 1 ? parts[1] : instance;
-            list.Add(new DeviceCandidate(path, $"Макропад {tag}"));
+            list.Add(new DeviceCandidate(path, $"Макропад {tag}", instance)); // MK-16: instance = серийный идентификатор
         }
         return list;
     }
