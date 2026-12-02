@@ -62,6 +62,7 @@ public partial class MainForm : Form
     // подвал
     private Panel _footer = null!;
     private Label _status = null!;
+    private readonly List<FlatButton> _footerBtns = new();
 
     // центр: слои + сетка + поле
     private Label _lblLayer = null!;
@@ -594,6 +595,23 @@ public partial class MainForm : Form
     private void BuildFooter()
     {
         _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
+
+        // кнопки слева (порядок как в WPF): заливка, отмена/повтор, экспорт/импорт, сброс, история
+        var btnSave = MakeFooterBtn("💾 Сохранить и залить", FlatButton.Variant.Primary, 170, _vm.SaveAndFlashCommand);
+        _tip.SetToolTip(btnSave, "Сохранить проект и отправить раскладку на устройство (сначала покажет план заливки)");
+        var btnUndo = MakeFooterBtn("↶ Отмена", FlatButton.Variant.Default, 90, _vm.UndoCommand);
+        _tip.SetToolTip(btnUndo, "Ctrl+Z — отменить последнее действие");
+        var btnRedo = MakeFooterBtn("↷ Повтор", FlatButton.Variant.Default, 90, _vm.RedoCommand);
+        _tip.SetToolTip(btnRedo, "Ctrl+Y / Ctrl+Shift+Z — вернуть");
+        var btnExport = MakeFooterBtn("⬆ Экспорт", FlatButton.Variant.Ghost, 96, _vm.ExportProjectCommand);
+        _tip.SetToolTip(btnExport, "Сохранить копию проекта в файл");
+        var btnImport = MakeFooterBtn("⬇ Импорт", FlatButton.Variant.Ghost, 90, _vm.ImportProjectCommand);
+        _tip.SetToolTip(btnImport, "Загрузить проект из файла");
+        var btnReset = MakeFooterBtn("↩", FlatButton.Variant.Ghost, 36, _vm.ResetCommand);
+        _tip.SetToolTip(btnReset, "Откат к последней сохранённой конфигурации");
+        var btnHistory = MakeFooterBtn("🕘 История", FlatButton.Variant.Ghost, 96, _vm.ShowHistoryCommand);
+        _tip.SetToolTip(btnHistory, "Снапшоты прошитых конфигураций");
+
         _status = new Label
         {
             Text = _vm.StatusLine,
@@ -606,6 +624,15 @@ public partial class MainForm : Form
         };
         _footer.Controls.Add(_status);
         Controls.Add(_footer);
+    }
+
+    private FlatButton MakeFooterBtn(string text, FlatButton.Variant variant, int width, ICommand cmd)
+    {
+        var btn = new FlatButton { Style = variant, Text = text, Height = 34, Width = width, Font = Font };
+        Bind(btn, cmd);
+        _footerBtns.Add(btn);
+        _footer.Controls.Add(btn);
+        return btn;
     }
 
     private void BuildOverlay()
@@ -885,7 +912,15 @@ public partial class MainForm : Form
 
     private void LayoutFooter(int w)
     {
-        _status.SetBounds(12, 0, w - 24, FooterH);
+        // кнопки слева, статус справа
+        int x = 12;
+        foreach (var b in _footerBtns)
+        {
+            b.Location = new Point(x, (FooterH - b.Height) / 2);
+            x += b.Width + 6;
+        }
+        int statusX = Math.Max(x + 12, w - 480 - 12);
+        _status.SetBounds(statusX, 0, w - statusX - 12, FooterH);
     }
 
     private void LayoutOverlay()
