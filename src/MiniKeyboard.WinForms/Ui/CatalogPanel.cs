@@ -1,0 +1,286 @@
+using MiniKeyboard.Protocol;
+using MiniKeyboard.ViewModels;
+
+namespace MiniKeyboard.WinForms.Ui;
+
+/// <summary>
+/// Каталог действий (owner-draw): группы/ряды клавиш, модификаторы, медиа/мышь/LED.
+/// Главный источник экономии памяти: рисуются только видимые строки, НЕ создаётся ~175 кнопок.
+/// </summary>
+public sealed class CatalogPanel : Panel
+{
+    private readonly MainViewModel _vm;
+
+    // предвычисленная раскладка строк (пересчитывается при смене данных/ширины)
+    private readonly List<Row> _rows = new();
+    private string _layoutKey = "";
+
+    private sealed class Row
+    {
+        public string? Title;           // заголовок группы или заметка (отдельная строка)
+        public int Y;
+        public int H;
+    }
+
+    private int _hoverIndex = -1;       // индекс кнопки под курсором (-1 = нет)
+    private readonly List<(Rectangle Rect, string Value, bool Enabled)> _buttons = new();
+
+    public CatalogPanel(MainViewModel vm)
+    {
+        _vm = vm;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        BackColor = Color.Transparent;
+
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MainViewModel.Category) or
+                nameof(MainViewModel.KeyFilter) or
+                nameof(MainViewModel.SelectedInfoText) or
+                nameof(MainViewModel.SelectedActionText) or
+                nameof(MainViewModel.IsLayer1) or nameof(MainViewModel.IsLayer2) or nameof(MainViewModel.IsLayer3) or
+                nameof(MainViewModel.LCtrl) or nameof(MainViewModel.LShift) or
+                nameof(MainViewModel.LAlt) or nameof(MainViewModel.LWin) or
+                nameof(MainViewModel.RCtrl) or nameof(MainViewModel.RShift) or
+                nameof(MainViewModel.RAlt) or nameof(MainViewModel.RWin))
+            {
+                _layoutKey = ""; // данные изменились → пересобрать раскладку
+                Invalidate();
+            }
+        };
+    }
+
+    public void ApplyTheme() { _layoutKey = ""; Invalidate(); }
+
+    // ================= Раскладка =================
+
+    private void RebuildLayout()
+    {
+        _rows.Clear();
+        _buttons.Clear();
+        int w = Math.Max(50, ClientSize.Width);
+        int y = 0;
+        var capH = 18;
+
+        if (_vm.KeysVisible)
+        {
+            // модификаторы-чипсы рисуем как строки кнопок
+            AddGroupTitle("Модификаторы (для комбинаций):", ref y, capH);
+            AddButtonRow(new[] { "Ctrl", "Shift", "Alt", "Win", "R Ctrl", "R Shift", "R Alt", "R Win" }, ref y, w, modRow: true);
+            y += 6;
+
+            foreach (var g in _vm.FilteredKeyGroups)
+            {
+                AddGroupTitle(g.Title, ref y, capH);
+                foreach (var row in g.Rows) AddButtonRow(row, ref y, w);
+                y += 6;
+            }
+        }
+        else if (_vm.MediaVisible)
+        {
+            AddGroupTitle("Медиа", ref y, capH);
+            AddButtonRow(_vm.MediaOrder, ref y, w, media: true);
+        }
+        else if (_vm.MouseVisible)
+        {
+            AddGroupTitle("Мышь", ref y, capH);
+            AddButtonRow(_vm.MouseOrder, ref y, w, media: true);
+        }
+        else if (_vm.LedVisible)
+        {
+            AddGroupTitle("LED (глобально, адрес 176)", ref y, capH);
+            AddButtonRow(new[] { "LED_Mode0", "LED_Mode1", "LED_Mode2" }, ref y, w, media: true);
+            y += 6;
+            var note = "LED-режимы отправляются на устройство сразу — не привязываются к кнопке.";
+            _rows.Add(new Row { Title = note, Y = y, H = capH + 6 });
+            y += capH + 10;
+        }
+
+        AutoScrollMinSize = new Size(0, y + 10);
+    }
+
+    private void AddGroupTitle(string title, ref int y, int h)
+    {
+        _rows.Add(new Row { Title = title, Y = y, H = h });
+        y += h;
+    }
+
+    private void AddButtonRow(string[] items, ref int y, int width, bool modRow = false, bool media = false)
+    {
+        const int btnH = 30;
+        const int gap = 4;
+        int x = 0;
+        var font = new Font(Font.FontFamily, 8.25f);
+        foreach (var item in items)
+        {
+            int bw;
+            try
+            {
+                var sz = TextRenderer.MeasureText(item, font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                bw = Math.Max(38, sz.Width + 16);
+            }
+            finally { font.Dispose(); }
+
+            if (x + bw > width && x > 0)
+            {
+                y += btnH + gap;
+                x = 0;
+            }
+            _buttons.Add((new Rectangle(x, y, bw, btnH), item, true));
+            x += bw + gap;
+        }
+        y += btnH + gap;
+    }
+
+    // ================= Отрисовка =================
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.Clear(Parent?.BackColor ?? Color.FromArgb(14, 22, 40));
+        g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
+
+        var key = $"{_vm.Category}|{_vm.KeyFilter}|{ClientSize.Width}|{_vm.SelectedInfoText}|{_vm.CurrentLayer}";
+        if (key != _layoutKey)
+        {
+            _layoutKey = key;
+            RebuildLayout();
+        }
+
+        var t = WinFormsThemeService.Current;
+        var text = t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247);
+        var text2 = t?.Get("B.TextSecondary") ?? Color.FromArgb(143, 163, 191);
+        var section = t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247);
+        var surfaceAlt = t?.Get("B.SurfaceAlt") ?? Color.FromArgb(28, 41, 71);
+        var outline = t?.Get("B.Outline") ?? Color.FromArgb(42, 59, 92);
+        var selection = t?.Get("B.Selection") ?? Color.FromArgb(36, 64, 110);
+        var primary = t?.Get("B.Primary") ?? Color.FromArgb(59, 130, 246);
+        var disabled = t?.Get("B.Disabled") ?? Color.FromArgb(72, 88, 122);
+
+        // заголовки групп
+        var titleFont = new Font(Font.FontFamily, 8.25f, FontStyle.Bold);
+        var noteFont = new Font(Font.FontFamily, 8.25f);
+        try
+        {
+            foreach (var row in _rows)
+            {
+                if (row.Title is null) continue;
+                var rect = new Rectangle(0, row.Y, ClientSize.Width, row.H);
+                bool isNote = row.Title.StartsWith("LED-режимы");
+                TextRenderer.DrawText(g, row.Title, isNote ? noteFont : titleFont, rect,
+                    isNote ? text2 : section,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            }
+        }
+        finally { titleFont.Dispose(); noteFont.Dispose(); }
+
+        // кнопки
+        bool canAssign = _vm.AssignKeyCommand.CanExecute(null);
+        var btnFont = new Font(Font.FontFamily, 8.25f);
+        try
+        {
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var (rect, value, _) = _buttons[i];
+                bool hover = i == _hoverIndex && canAssign;
+                bool modActive = IsModifier(value);
+
+                Color bg = modActive ? primary : hover ? selection : surfaceAlt;
+                Color border = modActive ? primary : outline;
+                Color fg = modActive ? Color.White : canAssign ? text : disabled;
+
+                using var path = CardPanel.RoundedRect(rect, 6);
+                using (var b = new SolidBrush(bg)) g.FillPath(b, path);
+                using (var p = new Pen(border)) g.DrawPath(p, path);
+
+                TextRenderer.DrawText(g, value, btnFont, rect, fg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            }
+        }
+        finally { btnFont.Dispose(); }
+
+        g.ResetTransform();
+    }
+
+    private bool IsModifier(string value) => value switch
+    {
+        "Ctrl" => _vm.LCtrl, "Shift" => _vm.LShift, "Alt" => _vm.LAlt, "Win" => _vm.LWin,
+        "R Ctrl" => _vm.RCtrl, "R Shift" => _vm.RShift, "R Alt" => _vm.RAlt, "R Win" => _vm.RWin,
+        _ => false,
+    };
+
+    // ================= Ввод =================
+
+    private int ButtonAt(Point p)
+    {
+        var lp = new Point(p.X - AutoScrollPosition.X, p.Y - AutoScrollPosition.Y);
+        for (int i = 0; i < _buttons.Count; i++)
+            if (_buttons[i].Rect.Contains(lp)) return i;
+        return -1;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int idx = ButtonAt(e.Location);
+        if (idx != _hoverIndex)
+        {
+            _hoverIndex = idx;
+            Cursor = idx >= 0 && _vm.AssignKeyCommand.CanExecute(null) ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        int idx = ButtonAt(e.Location);
+        if (idx < 0) return;
+
+        string value = _buttons[idx].Value;
+        if (_vm.Category == "Keys")
+        {
+            // модификаторы — переключение чипсов, остальное — назначение
+            if (IsModifier(value))
+            {
+                ToggleModifier(value);
+                Invalidate();
+                return;
+            }
+            Execute(_vm.AssignKeyCommand, value);
+        }
+        else if (_vm.Category == "Media") Execute(_vm.AssignMediaCommand, value);
+        else if (_vm.Category == "Mouse") Execute(_vm.AssignMouseCommand, value);
+        else if (_vm.Category == "Led") Execute(_vm.SendLedCommand, value[^1..]); // "LED_Mode2" → "2"
+    }
+
+    private void Execute(System.Windows.Input.ICommand cmd, string param)
+    {
+        if (cmd.CanExecute(param)) cmd.Execute(param);
+    }
+
+    private void ToggleModifier(string value)
+    {
+        switch (value)
+        {
+            case "Ctrl": _vm.LCtrl = !_vm.LCtrl; break;
+            case "Shift": _vm.LShift = !_vm.LShift; break;
+            case "Alt": _vm.LAlt = !_vm.LAlt; break;
+            case "Win": _vm.LWin = !_vm.LWin; break;
+            case "R Ctrl": _vm.RCtrl = !_vm.RCtrl; break;
+            case "R Shift": _vm.RShift = !_vm.RShift; break;
+            case "R Alt": _vm.RAlt = !_vm.RAlt; break;
+            case "R Win": _vm.RWin = !_vm.RWin; break;
+        }
+    }
+}

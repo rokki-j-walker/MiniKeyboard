@@ -73,6 +73,17 @@ public partial class MainForm : Form
     private Label _gridValue = null!;
     private FieldCanvas _field = null!;
 
+    // правая колонка
+    private Label _assignInfo = null!;
+    private Label _assignAction = null!;
+    private FlatButton _btnClearAction = null!;
+    private Label _obsTitle = null!;
+    private Label _obsLine = null!;
+    private Label _obsVerdict = null!;
+    private readonly RadioButton[] _catTabs = new RadioButton[4];
+    private TextBox _keyFilter = null!;
+    private CatalogPanel _catalog = null!;
+
     // оверлей
     private Panel _overlay = null!;
     private Panel _card = null!;
@@ -122,6 +133,7 @@ public partial class MainForm : Form
         BuildBody();
         BuildLeftColumn();
         BuildCenter();
+        BuildRight();
         BuildFooter();
         BuildOverlay();
         LayoutParts();
@@ -449,6 +461,136 @@ public partial class MainForm : Form
         finally { _syncing = false; }
     }
 
+    private void BuildRight()
+    {
+        // ---- карточка «НАЗНАЧЕНИЕ» ----
+        var assignCard = new CardPanel();
+        var aTitle = MakeSectionLabel("НАЗНАЧЕНИЕ");
+        _assignInfo = new Label
+        {
+            Font = _fontCaption,
+            AutoSize = false,
+            Height = 16,
+            ForeColor = _themeUi.Get("B.TextSecondary"),
+            BackColor = Color.Transparent,
+            Text = _vm.SelectedInfoText,
+        };
+        _assignAction = new Label
+        {
+            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+            AutoSize = false,
+            Height = 38,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = _themeUi.Get("B.Input"),
+            BorderStyle = BorderStyle.FixedSingle,
+            Text = _vm.SelectedActionText,
+            Padding = new Padding(8, 6, 8, 6),
+        };
+        _btnClearAction = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "Очистить действие", Height = 26, Width = 140, Font = Font };
+        Bind(_btnClearAction, _vm.ClearActionCommand);
+
+        // сверка с устройством
+        var obsCard = new Panel { BackColor = _themeUi.Get("B.Input"), BorderStyle = BorderStyle.FixedSingle };
+        _obsTitle = new Label
+        {
+            Text = "СВЕРКА С УСТРОЙСТВОМ",
+            Font = new Font(Font.FontFamily, 8.25f, FontStyle.Bold),
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = Color.Transparent,
+        };
+        _obsLine = new Label
+        {
+            Font = _fontCaption,
+            AutoSize = false,
+            Height = 14,
+            ForeColor = _themeUi.Get("B.TextSecondary"),
+            BackColor = Color.Transparent,
+            Text = "",
+        };
+        _obsVerdict = new Label
+        {
+            Font = new Font(Font.FontFamily, 8.25f, FontStyle.Bold),
+            AutoSize = false,
+            Height = 14,
+            ForeColor = _themeUi.Get("B.Success"),
+            BackColor = Color.Transparent,
+            Text = "",
+        };
+        obsCard.Controls.AddRange(new Control[] { _obsTitle, _obsLine, _obsVerdict });
+        assignCard.Controls.AddRange(new Control[] { aTitle, _assignInfo, _assignAction, _btnClearAction, obsCard });
+        _right.Controls.Add(assignCard);
+
+        // ---- категории ----
+        string[] cats = { "Клавиши", "Медиа", "Мышь", "LED" };
+        string[] tags = { "Keys", "Media", "Mouse", "Led" };
+        for (int i = 0; i < 4; i++)
+        {
+            int idx = i;
+            var rb = new RadioButton
+            {
+                Text = cats[i],
+                Tag = tags[i],
+                Font = Font,
+                AutoSize = true,
+                ForeColor = _themeUi.Get("B.TextSecondary"),
+                BackColor = Color.Transparent,
+                Appearance = Appearance.Button,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 8, 0),
+            };
+            rb.Click += (_, _) =>
+            {
+                if (_syncing) return;
+                _vm.SetCategory((string)rb.Tag!);
+                SyncCategoryTabs();
+                _keyFilter.Visible = _vm.KeysVisible;
+                _catalog.PerformLayout();
+                _catalog.Invalidate();
+            };
+            _catTabs[i] = rb;
+            _right.Controls.Add(rb);
+        }
+
+        // ---- фильтр клавиш ----
+        _keyFilter = new TextBox
+        {
+            Font = Font,
+            Height = 30,
+            BackColor = _themeUi.Get("B.Input"),
+            ForeColor = _themeUi.Get("B.Text"),
+            BorderStyle = BorderStyle.FixedSingle,
+            Visible = true,
+        };
+        _keyFilter.TextChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            _vm.KeyFilter = _keyFilter.Text;
+            _catalog.Invalidate();
+        };
+        _right.Controls.Add(_keyFilter);
+
+        // ---- каталог ----
+        _catalog = new CatalogPanel(_vm);
+        _right.Controls.Add(_catalog);
+
+        SyncCategoryTabs();
+    }
+
+    private void SyncCategoryTabs()
+    {
+        _syncing = true;
+        try
+        {
+            foreach (var rb in _catTabs)
+            {
+                rb.Checked = (string)rb.Tag! == _vm.Category;
+                rb.ForeColor = rb.Checked ? _themeUi.Get("B.Text") : _themeUi.Get("B.TextSecondary");
+            }
+        }
+        finally { _syncing = false; }
+    }
+
     private void BuildFooter()
     {
         _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
@@ -565,6 +707,65 @@ public partial class MainForm : Form
         LayoutOverlay();
         LayoutLeft();
         LayoutCenter();
+        LayoutRight();
+    }
+
+    /// <summary>Правая колонка: карточка назначения (фикс) → категории → фильтр → каталог (растёт).</summary>
+    private void LayoutRight()
+    {
+        if (_catalog is null) return;
+        int w = _right.ClientSize.Width;
+        int h = _right.ClientSize.Height;
+        if (w < 60 || h < 150) return;
+
+        int y = 0;
+        // карточка назначения + сверка
+        int cardH = 230;
+        var card = _right.Controls.OfType<CardPanel>().FirstOrDefault();
+        if (card is not null)
+        {
+            card.SetBounds(0, y, w, cardH);
+            int pad = 10, cx = pad, cw = w - pad * 2;
+            int cy = 8;
+            foreach (Control c in card.Controls)
+            {
+                if (c is Label l && l.Text == "НАЗНАЧЕНИЕ") { l.Location = new Point(cx, cy); cy += l.Height + 4; }
+                else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
+                else if (ReferenceEquals(c, _assignAction)) { c.SetBounds(cx, cy, cw, 38); cy += 44; }
+                else if (ReferenceEquals(c, _btnClearAction)) { c.Location = new Point(cx, cy); }
+                else if (c is Panel obs) // карточка сверки
+                {
+                    int obsH = 64;
+                    obs.SetBounds(cx, cy + 32, cw, obsH);
+                    _obsTitle.Location = new Point(6, 5);
+                    _obsLine.SetBounds(6, 22, obs.Width - 12, 14);
+                    _obsVerdict.SetBounds(6, 38, obs.Width - 12, 14);
+                }
+            }
+            y += cardH + 8;
+        }
+
+        // категории
+        int tx = 0;
+        foreach (var rb in _catTabs)
+        {
+            rb.Location = new Point(tx, y);
+            tx += rb.PreferredSize.Width + 8;
+        }
+        y += 30 + 6;
+
+        // фильтр (только «Клавиши»)
+        _keyFilter.Visible = _vm.KeysVisible;
+        if (_keyFilter.Visible)
+        {
+            _keyFilter.SetBounds(0, y, w, 30);
+            y += 30 + 6;
+        }
+
+        // каталог растёт
+        _catalog.SetBounds(0, y, w, h - y);
+        _catalog.PerformLayout();
+        _catalog.Invalidate();
     }
 
     /// <summary>Центр: строка слоёв → строка сетки → поле (растёт).</summary>
@@ -811,6 +1012,35 @@ public partial class MainForm : Form
                 finally { _syncing = false; }
                 _gridValue.Text = _vm.SelectedGridPreset;
                 _field?.Recalculate();
+                break;
+            case nameof(MainViewModel.SelectedInfoText):
+                _assignInfo.Text = _vm.SelectedInfoText;
+                break;
+            case nameof(MainViewModel.SelectedActionText):
+                _assignAction.Text = _vm.SelectedActionText;
+                _assignAction.ForeColor = _vm.SelectedActionText == "Не назначено — выберите действие"
+                    ? _themeUi.Get("B.TextSecondary") : _themeUi.Get("B.Text");
+                break;
+            case nameof(MainViewModel.ObservedLine):
+                _obsLine.Text = _vm.ObservedLine;
+                break;
+            case nameof(MainViewModel.ObservedVerdict):
+                _obsVerdict.Text = _vm.ObservedVerdict;
+                _obsVerdict.ForeColor = _vm.ObservedVerdict.StartsWith("✓")
+                    ? _themeUi.Get("B.Success") : _themeUi.Get("B.Danger");
+                break;
+            case nameof(MainViewModel.Category):
+                SyncCategoryTabs();
+                _keyFilter.Visible = _vm.KeysVisible;
+                LayoutRight();
+                break;
+            case nameof(MainViewModel.KeyFilter):
+                if (!_syncing && _keyFilter.Text != _vm.KeyFilter)
+                {
+                    _syncing = true;
+                    try { _keyFilter.Text = _vm.KeyFilter; }
+                    finally { _syncing = false; }
+                }
                 break;
         }
     }
