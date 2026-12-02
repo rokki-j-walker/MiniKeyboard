@@ -131,6 +131,9 @@ public sealed class MainViewModel : ObservableObject
     private FieldItemVM? _selectedField;
     private TriggerItemVM? _selectedTrigger;
     private readonly HashSet<string> _extraSelected = new();
+
+    // буфер обмена поля (копии выделенных элементов; работает с группой)
+    private readonly List<ProjectControl> _clipboard = new();
     private bool _isFlashing;
 
     private string _statusRaw = "Готово";
@@ -215,6 +218,12 @@ public sealed class MainViewModel : ObservableObject
         LoadSnapshotCommand = new RelayCommand(p => LoadSnapshot((string)p!), _ => _current is not null);
         ThemeCommand = new RelayCommand(_ => ThemeService.Toggle());
         LangCommand = new RelayCommand(_ => LangService.Toggle());
+        ClearFieldCommand = new RelayCommand(_ => ClearField(), _ => _current is { Controls.Count: > 0 });
+        CopyCommand = new RelayCommand(_ => CopySelection(), _ => SelectedCount > 0);
+        CutCommand = new RelayCommand(_ => CutSelection(), _ => SelectedCount > 0);
+        PasteCommand = new RelayCommand(_ => PasteClipboard(), _ => _clipboard.Count > 0 && _current is not null);
+        ClearSelectionCommand = new RelayCommand(_ => ClearSelection(), _ => SelectedCount > 0);
+        DeleteSelectedCommand = new RelayCommand(_ => DeleteSelectedControl(), _ => SelectedCount > 0);
 
         ReloadProjectsList();
         RefreshDevices();
@@ -258,6 +267,12 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ImportProjectCommand { get; }
     public ICommand ThemeCommand { get; }
     public ICommand LangCommand { get; }
+    public ICommand ClearFieldCommand { get; }
+    public ICommand CopyCommand { get; }
+    public ICommand CutCommand { get; }
+    public ICommand PasteCommand { get; }
+    public ICommand ClearSelectionCommand { get; }
+    public ICommand DeleteSelectedCommand { get; }
 
     public event Action? RequestClose;
 
@@ -355,8 +370,11 @@ public sealed class MainViewModel : ObservableObject
                 c.Col = Math.Min(c.Col, n - 1);
                 c.Row = Math.Min(c.Row, n - 1);
             }
+            int moved = EnsureNoOverlaps(); // clamp мог сложить несколько элементов в одну ячейку
             MarkDirty();
-            StatusLine = $"Сетка {n}×{n}";
+            StatusLine = moved > 0
+                ? $"Сетка {n}×{n} — разведено элементов из дублей: {moved}"
+                : $"Сетка {n}×{n}";
         }
     }
 
@@ -431,6 +449,8 @@ public sealed class MainViewModel : ObservableObject
                 _current.Controls[i].Row = i / cols;
             }
         }
+
+        EnsureNoOverlaps(); // страховка: одна ячейка — один элемент (старые файлы/снапшоты)
 
         foreach (var ctrl in _current.Controls)
         {
@@ -568,6 +588,53 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Выбор рамкой: выделить все элементы в ячейках [c0..c1]×[r0..r1].
+    /// additive=true (Ctrl+рамка) — добавить к текущему выделению, иначе заменить.</summary>
+    public void SelectInRectangle(int c0, int r0, int c1, int r1, bool additive)
+    {
+        if (_current is null) return;
+        int minC = Math.Min(c0, c1), maxC = Math.Max(c0, c1);
+        int minR = Math.Min(r0, r1), maxR = Math.Max(r0, r1);
+
+        if (!additive)
+        {
+            _extraSelected.Clear();
+            _selectedField = null;
+            _selectedTrigger = null;
+        }
+
+        int n = 0;
+        foreach (var item in Field)
+        {
+            if (item.Col < minC || item.Col > maxC || item.Row < minR || item.Row > maxR) continue;
+            _extraSelected.Add(item.Model.Id);
+            n++;
+        }
+
+        // основной элемент для правой панели — первый из выделенных
+        if (_selectedField is null || !_extraSelected.Contains(_selectedField.Model.Id))
+            _selectedField = Field.FirstOrDefault(f => _extraSelected.Contains(f.Model.Id));
+        if (_selectedField is not null)
+            _selectedTrigger = _selectedField.Triggers.FirstOrDefault(t => t.TriggerId == Triggers.Press)
+                               ?? _selectedField.Triggers[0];
+
+        UpdateVisuals();
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = SelectedCount > 0 ? $"Выделено рамкой: {SelectedCount}" : "Рамка не захватила элементов";
+    }
+
+    /// <summary>Снять выделение (клик по пустому месту).</summary>
+    public void ClearSelection()
+    {
+        if (_selectedField is null && _extraSelected.Count == 0) return;
+        _selectedField = null;
+        _selectedTrigger = null;
+        _extraSelected.Clear();
+        UpdateVisuals();
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = "Выделение снято";
+    }
+
     private bool CanAssign => _current is not null && _selectedField is not null && _selectedTrigger is not null;
 
     // ---------- Назначения ----------
@@ -665,6 +732,12 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null) { Notify("DnD: нет загруженного проекта"); return; }
 
+        if (_current.Controls.Count >= GridCols * GridRows)
+        {
+            Notify($"Поле заполнено ({GridCols}×{GridRows}) — элемент не добавлен. Увеличьте сетку или освободите ячейку.");
+            return;
+        }
+
         if (defId == NewButtonTile || defId == NewEncoderTile)
         {
             AddManualControl(defId == NewButtonTile ? ControlKind.Button : ControlKind.Encoder, col, row);
@@ -727,6 +800,11 @@ public sealed class MainViewModel : ObservableObject
     private void AddManualControl(ControlKind kind, int col = -1, int row = -1)
     {
         if (_current is null) return;
+        if (_current.Controls.Count >= GridCols * GridRows)
+        {
+            Notify($"Поле заполнено ({GridCols}×{GridRows}) — элемент не добавлен. Увеличьте сетку или освободите ячейку.");
+            return;
+        }
         if (col < 0 || row < 0)
         {
             (col, row) = FindFreeCell();
@@ -774,13 +852,157 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Удаление выбранного элемента поля (клавиша Delete).</summary>
+    /// <summary>Удаление всех выделенных элементов поля (Delete/✕/меню).</summary>
     public bool DeleteSelectedControl()
     {
-        if (_selectedField is null) return false;
-        RemoveControlFromField(_selectedField.Model.Id);
+        var ids = SelectedIds();
+        if (ids.Count == 0) return false;
+        foreach (var id in ids) RemoveControlFromField(id);
+        StatusLine = ids.Count == 1 ? "Элемент удалён из раскладки" : $"Удалено элементов: {ids.Count}";
         return true;
     }
+
+    /// <summary>Очистка всего поля (кнопка «Очистить поле»; откатывается Undo).</summary>
+    private void ClearField()
+    {
+        if (_current is null || _current.Controls.Count == 0) return;
+        int n = _current.Controls.Count;
+        _current.Controls.Clear();
+        Field.Clear();
+        _extraSelected.Clear();
+        _selectedField = null;
+        _selectedTrigger = null;
+        MarkDirty();
+        StatusLine = $"Поле очищено: удалено элементов — {n} (Ctrl+Z вернёт)";
+    }
+
+    // ---------- Буфер обмена поля (копировать/вырезать/вставить) ----------
+
+    /// <summary>Id всех выделенных элементов (основной + доп. выделение).</summary>
+    private List<string> SelectedIds()
+    {
+        var ids = new List<string>();
+        if (_selectedField is not null) ids.Add(_selectedField.Model.Id);
+        foreach (var id in _extraSelected)
+            if (!ids.Contains(id)) ids.Add(id);
+        return ids;
+    }
+
+    /// <summary>Копировать выделенное в буфер (группа поддерживается).</summary>
+    public void CopySelection()
+    {
+        if (_current is null) return;
+        var ids = SelectedIds();
+        if (ids.Count == 0) return;
+        _clipboard.Clear();
+        foreach (var id in ids)
+        {
+            var src = _current.Controls.FirstOrDefault(c => c.Id == id);
+            if (src is not null) _clipboard.Add(CloneControl(src));
+        }
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = _clipboard.Count == 1 ? "Скопировано: 1 элемент" : $"Скопировано элементов: {_clipboard.Count}";
+    }
+
+    /// <summary>Вырезать выделенное: копия в буфер + удаление из поля.</summary>
+    public void CutSelection()
+    {
+        if (_current is null) return;
+        var ids = SelectedIds();
+        if (ids.Count == 0) return;
+        _clipboard.Clear();
+        foreach (var id in ids)
+        {
+            var src = _current.Controls.FirstOrDefault(c => c.Id == id);
+            if (src is not null) _clipboard.Add(CloneControl(src));
+        }
+        foreach (var id in ids) RemoveControlFromField(id);
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = _clipboard.Count == 1 ? "Вырезано: 1 элемент" : $"Вырезано элементов: {_clipboard.Count}";
+    }
+
+    /// <summary>Вставить из буфера в свободные ячейки (шаблонные-дубли пропускаются, ручным — новые Id/слоты).</summary>
+    public void PasteClipboard()
+    {
+        if (_current is null || _clipboard.Count == 0) return;
+        if (_current.Controls.Count >= GridCols * GridRows)
+        {
+            StatusLine = $"Вставка невозможна: поле заполнено ({GridCols}×{GridRows})";
+            return;
+        }
+
+        int pasted = 0, skipped = 0;
+        foreach (var src in _clipboard)
+        {
+            if (_current.Controls.Count >= GridCols * GridRows) { skipped++; continue; }
+
+            ProjectControl ctrl;
+            bool manual = src.Id.StartsWith("mb") || src.Id.StartsWith("me");
+            if (manual)
+            {
+                // ручной элемент: свежий Id и свежие авто-слоты (иначе дубль слота при заливке)
+                ctrl = CloneControl(src);
+                if (src.Kind == ControlKind.Button)
+                {
+                    int max = _current.Controls
+                        .Where(c => c.Kind == ControlKind.Button && c.Slots[0] is not null)
+                        .Select(c => c.Slots[0]!.Value).DefaultIfEmpty(0).Max();
+                    int slot = max + 1;
+                    ctrl.Id = "mb" + Guid.NewGuid().ToString("N")[..8];
+                    ctrl.Label = $"Кнопка {slot}";
+                    ctrl.Slots = new int?[] { slot };
+                }
+                else
+                {
+                    int encCount = _current.Controls.Count(c => c.Kind == ControlKind.Encoder);
+                    int b = 13 + encCount * 3;
+                    ctrl.Id = "me" + Guid.NewGuid().ToString("N")[..8];
+                    ctrl.Label = $"Крутилка {encCount + 1}";
+                    ctrl.Slots = new int?[] { b, b + 1, b + 2 };
+                }
+            }
+            else
+            {
+                // шаблонный: уникален — если уже в поле, пропускаем
+                if (_current.Controls.Any(c => c.Id == src.Id)) { skipped++; continue; }
+                ctrl = CloneControl(src);
+            }
+
+            (ctrl.Col, ctrl.Row) = FindFreeCell();
+            _current.Controls.Add(ctrl);
+            AddFieldItem(ctrl);
+            pasted++;
+        }
+
+        MarkDirty();
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = skipped > 0
+            ? $"Вставлено: {pasted}, пропущено (занято/дубль): {skipped}"
+            : pasted == 1 ? "Вставлено: 1 элемент" : $"Вставлено элементов: {pasted}";
+    }
+
+    private static ProjectControl CloneControl(ProjectControl src) => new()
+    {
+        Id = src.Id,
+        Label = src.Label,
+        Kind = src.Kind,
+        Slots = (int?[])src.Slots.Clone(),
+        Col = src.Col,
+        Row = src.Row,
+        Assignments = src.Assignments.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Value.ToDictionary(t => t.Key, t => CloneAction(t.Value))),
+    };
+
+    private static ActionDef CloneAction(ActionDef a) => new()
+    {
+        Type = a.Type,
+        Key = a.Key,
+        LCtrl = a.LCtrl, LShift = a.LShift, LAlt = a.LAlt, LWin = a.LWin,
+        RCtrl = a.RCtrl, RShift = a.RShift, RAlt = a.RAlt, RWin = a.RWin,
+        Media = a.Media,
+        Mouse = a.Mouse,
+    };
 
     public void RemoveControlFromField(string id)
     {
@@ -846,6 +1068,41 @@ public sealed class MainViewModel : ObservableObject
         }
         occupant.Col = fc;
         occupant.Row = fr;
+    }
+
+    /// <summary>
+    /// Гарантия «одна ячейка — один элемент»: если два и более элемента делят ячейку,
+    /// лишние переставляются в первые свободные. Возвращает число перемещённых.
+    /// </summary>
+    private int EnsureNoOverlaps()
+    {
+        if (_current is null) return 0;
+        int cols = Math.Max(1, GridCols), rows = Math.Max(1, GridRows);
+        var taken = new HashSet<(int, int)>();
+        int moved = 0;
+
+        foreach (var c in _current.Controls)
+        {
+            c.Col = Math.Clamp(c.Col, 0, cols - 1);
+            c.Row = Math.Clamp(c.Row, 0, rows - 1);
+            if (taken.Add((c.Col, c.Row))) continue;
+
+            // ячейка занята — ищем первую свободную
+            bool placed = false;
+            for (int r = 0; r < rows && !placed; r++)
+                for (int cc = 0; cc < cols && !placed; cc++)
+                    if (taken.Add((cc, r)))
+                    {
+                        c.Col = cc; c.Row = r;
+                        placed = true;
+                        moved++;
+                    }
+            if (!placed) taken.Add((c.Col, c.Row)); // поле заполнено целиком — остаёмся где есть
+        }
+
+        if (moved > 0)
+            foreach (var f in Field) f.RaisePosition();
+        return moved;
     }
 
     // ---------- Undo / Redo ----------
@@ -1155,6 +1412,17 @@ public sealed class MainViewModel : ObservableObject
                     Slots = (int?[])c.Slots.Clone(),
                 }).ToList(),
         };
+
+        // сетка под размер шаблона: mini16 (19 элементов) не влезает в 4×4
+        if (project.Controls.Count > 0)
+        {
+            int needed = project.Controls.Count;
+            int side = GridPresets
+                .Select(p => int.Parse(p.Split('×')[0]))
+                .First(s => s * s >= needed);
+            project.GridCols = side;
+            project.GridRows = side;
+        }
 
         for (int i = 0; i < project.Controls.Count; i++)
         {
