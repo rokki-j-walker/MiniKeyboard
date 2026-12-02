@@ -205,6 +205,7 @@ public partial class MainForm : Form
             Font = Font,
             DisplayMember = "Label",
             DrawMode = DrawMode.OwnerDrawFixed, // тёмная отрисовка списка
+            AccessibleName = "Устройство", // MK-14: UIA
         };
         _deviceCombo.DrawItem += (_, e) =>
         {
@@ -265,6 +266,7 @@ public partial class MainForm : Form
             Font = Font,
             DisplayMember = "Name",
             DrawMode = DrawMode.OwnerDrawFixed,
+            AccessibleName = "Язык интерфейса", // MK-14: UIA
         };
         _langCombo.DrawItem += (_, e) =>
         {
@@ -343,6 +345,7 @@ public partial class MainForm : Form
         _tip.SetToolTip(_btnDelProj, "Удалить выбранный проект");
 
         _projectsList = new ProjectsList();
+        _projectsList.AccessibleName = "Список проектов"; // MK-14: UIA-имя
         _projectsList.SelectedIndexChanged += (_, _) =>
         {
             if (_syncing) return;
@@ -531,6 +534,7 @@ public partial class MainForm : Form
 
         // ---- поле ----
         _field = new FieldCanvas(_vm);
+        _field.AccessibleName = "Поле раскладки"; // MK-14: UIA
         _center.Controls.Add(_field);
 
         SyncLayerChips();
@@ -740,6 +744,7 @@ public partial class MainForm : Form
             ForeColor = _themeUi.Get("B.Text"),
             BorderStyle = BorderStyle.FixedSingle,
             Visible = true,
+            AccessibleName = "Поиск клавиши", // MK-14: UIA
         };
         _keyFilter.TextChanged += (_, _) =>
         {
