@@ -501,6 +501,14 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Поле / палитра (сетка; вызываются из окна) ----------
 
+    private void AddFieldItem(ProjectControl ctrl)
+    {
+        var item = new FieldItemVM { Model = ctrl };
+        foreach (var trigger in ctrl.TriggersOf())
+            item.Triggers.Add(new TriggerItemVM { Owner = item, TriggerId = trigger });
+        Field.Add(item);
+    }
+
     /// <summary>Добавление из палитры: col/row = -1 → первая свободная ячейка.</summary>
     public void AddControlFromPalette(string defId, int col = -1, int row = -1)
     {
@@ -525,6 +533,7 @@ public sealed class MainViewModel : ObservableObject
             Row = row,
         };
         _current.Controls.Add(ctrl);
+        AddFieldItem(ctrl);
         MarkDirty();
         StatusLine = $"{def.Label} → ячейка {col + 1}×{row + 1}";
     }
@@ -551,6 +560,7 @@ public sealed class MainViewModel : ObservableObject
                 Slots = new int?[] { slot }, Col = col, Row = row,
             };
             _current.Controls.Add(ctrl);
+            AddFieldItem(ctrl);
             MarkDirty();
             StatusLine = $"{ctrl.Label} добавлена (слот {slot}) → {col + 1}×{row + 1}";
         }
@@ -565,6 +575,7 @@ public sealed class MainViewModel : ObservableObject
                 Slots = new int?[] { b, b + 1, b + 2 }, Col = col, Row = row,
             };
             _current.Controls.Add(ctrl);
+            AddFieldItem(ctrl);
             MarkDirty();
             StatusLine = $"{ctrl.Label} добавлена (слоты {b}/{b + 1}/{b + 2}) → {col + 1}×{row + 1}";
         }
@@ -576,6 +587,8 @@ public sealed class MainViewModel : ObservableObject
         var ctrl = _current.Controls.FirstOrDefault(c => c.Id == id);
         if (ctrl is null) return;
         _current.Controls.Remove(ctrl);
+        var vm = Field.FirstOrDefault(f => ReferenceEquals(f.Model, ctrl));
+        if (vm is not null) Field.Remove(vm);
         if (_selectedField?.Model == ctrl) { _selectedField = null; _selectedTrigger = null; }
         MarkDirty();
         StatusLine = $"{ctrl.Label} удалён(а) из раскладки";
@@ -967,7 +980,7 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Каталоги для UI ----------
 
-    public string[][] KeyRows => Catalog.KeyRows;
+    public Catalog.KeyGroup[] KeyGroups => Catalog.KeyGroups;
     public string[] MediaOrder => Catalog.MediaOrder;
     public string[] MouseOrder => Catalog.MouseOrder;
 

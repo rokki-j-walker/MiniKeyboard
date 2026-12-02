@@ -101,6 +101,65 @@ public static class Catalog
         new[] { "Num4", "Num5", "Num6", "Num1", "Num2", "Num3", "Num0", "Num." },
     };
 
+    /// <summary>Группа клавиш для каталога: заголовок + строки «как на клавиатуре».</summary>
+    public sealed class KeyGroup
+    {
+        public string Title { get; init; } = "";
+        public string[][] Rows { get; init; } = Array.Empty<string[]>();
+    }
+
+    /// <summary>Каталог клавиш, сгруппированный по блокам (сеткой с заголовками).</summary>
+    public static readonly KeyGroup[] KeyGroups =
+    {
+        new()
+        {
+            Title = "Ряд цифр",
+            Rows = new[]
+            {
+                new[] { "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=" },
+            },
+        },
+        new()
+        {
+            Title = "Буквы (QWERTY)",
+            Rows = new[]
+            {
+                new[] { "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\" },
+                new[] { "CapsLock", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter" },
+                new[] { "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Backspace" },
+                new[] { "Space" },
+            },
+        },
+        new()
+        {
+            Title = "Функциональные",
+            Rows = new[]
+            {
+                new[] { "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" },
+            },
+        },
+        new()
+        {
+            Title = "Служебные",
+            Rows = new[]
+            {
+                new[] { "PrtSc", "ScrollLock", "Pause", "Insert", "Delete", "Home", "End", "PageUp", "PageDown" },
+                new[] { "Left", "Up", "Down", "Right", "Menu" },
+            },
+        },
+        new()
+        {
+            Title = "Цифровой блок (NumPad)",
+            Rows = new[]
+            {
+                new[] { "NumLock", "Num/", "Num*", "Num-", "Num+" },
+                new[] { "Num7", "Num8", "Num9" },
+                new[] { "Num4", "Num5", "Num6" },
+                new[] { "Num1", "Num2", "Num3", "Num0", "Num." },
+            },
+        },
+    };
+
     public static readonly string[] MediaOrder = { "PlayPause", "Prev", "Next", "Mute", "VolUp", "VolDown" };
 
     /// <summary>Коды consumer page (ветка ReportID=3 оригинала).</summary>

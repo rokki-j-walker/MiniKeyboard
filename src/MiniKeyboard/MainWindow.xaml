@@ -458,21 +458,31 @@
                                     <ToggleButton Style="{StaticResource Chip}" Content="R Alt" IsChecked="{Binding RAlt, Mode=TwoWay}" Margin="0,0,4,4" />
                                     <ToggleButton Style="{StaticResource Chip}" Content="R Win" IsChecked="{Binding RWin, Mode=TwoWay}" Margin="0,0,4,4" />
                                 </WrapPanel>
-                                <ItemsControl ItemsSource="{Binding KeyRows}">
+                                <ItemsControl ItemsSource="{Binding KeyGroups}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <WrapPanel Margin="0,0,0,4">
-                                                <ItemsControl ItemsSource="{Binding}">
+                                            <StackPanel Margin="0,0,0,10">
+                                                <TextBlock Text="{Binding Title}" Style="{StaticResource T.Caption}"
+                                                           FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Rows}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
-                                                                    Command="{Binding DataContext.AssignKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}"
-                                                                    MinWidth="34" Margin="0,0,4,4" Padding="8,0" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                                <ItemsControl ItemsSource="{Binding}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Button Style="{StaticResource Btn.Default}" Content="{Binding}"
+                                                                                    Command="{Binding DataContext.AssignKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    MinWidth="42" Height="32" Margin="0,0,4,4" Padding="6,0" />
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                            </WrapPanel>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
