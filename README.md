@@ -1,36 +1,48 @@
-# MiniKeyboard 0.0.1
+# MiniKeyboard 0.1.0
 
-Программа-конструктор и прошивальщик USB-клавиатур (макропадов) семейства VID `0x1189` / PID `0x8890`.
+Конструктор и прошивальщик USB-макропадов семейства VID `0x1189` / PID `0x8890`.
+Основной интерфейс — **WinForms .NET 8**; WPF 0.0.3 оставлен как fallback. Общая логика — `MiniKeyboard.Core`, без сторонних NuGet-зависимостей.
 
 ## Сборка и запуск
 
 ```powershell
-dotnet build MiniKeyboard.sln
+dotnet build MiniKeyboard.sln -c Debug
+dotnet run --project src\MiniKeyboard.WinForms\MiniKeyboard.WinForms.csproj
+```
+
+WPF-fallback:
+
+```powershell
 dotnet run --project src\MiniKeyboard\MiniKeyboard.csproj
 ```
 
-Релиз:
+## Тесты
 
 ```powershell
-dotnet publish src\MiniKeyboard\MiniKeyboard.csproj -c Release -r win-x64 --self-contained false
+dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
 ```
+
+66 тестов: модели, протокол, план заливки, JSON-сериализация, палитра темы.
 
 ## Требования
 
-- Windows 10/11 x64, .NET 8 SDK (для сборки), .NET 8 Runtime (для запуска).
+- Windows 10/11 x64, .NET 8 SDK (сборка), .NET 8 Runtime (запуск).
+- Устройство: VID `0x1189`, PID `0x8890`, канал конфига `MI_01`.
 
 ## Данные
 
-- Проекты/черновики/логи: `%APPDATA%\MiniKeyboard\` (`projects\`, `drafts\`, `templates\`, `logs\`).
+`%APPDATA%\MiniKeyboard\` — `projects\`, `drafts\`, `templates\`, `snapshots\`, `langs\`, `logs\`, `settings.json`.
 
 ## Структура
 
-- `src/MiniKeyboard/Themes/DarkBlue.xaml` — тёмно-синяя тема (токены KCbot, архитектура стилей по WallLift);
-- `Models.cs` — проекты, шаблоны, назначения;
-- `Protocol.cs` — пакеты протокола (по результатам разбора оригинала);
-- `DeviceService.cs` — HID: обнаружение, подключение, запись;
-- `FlashService.cs` — последовательность заливки;
-- `Storage.cs` — JSON-хранилище;
-- `MainViewModel.cs` / `MainWindow.xaml` — UI (одно окно).
+- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel;
+- `src/MiniKeyboard.WinForms/` — основной UI 0.1.0 (owner-draw поле/каталог/палитра);
+- `src/MiniKeyboard/` — WPF 0.0.3 fallback;
+- `tests/MiniKeyboard.Tests/` — xUnit;
+- `tools/launch-test.ps1` — запуск на втором экране и скриншот.
 
-См. базу проекта: `V:\_obsidian\MiniKeyboard`.
+## Документация
+
+База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-02.md`.
+
+> **Известные ограничения:** `MiniKeyboard.Core` пока не добавлен в `MiniKeyboard.sln`; локализация и вёрстка WinForms имеют подтверждённые дефекты; «Сверка с устройством» требует исправления Raw Input. Подробности и планы — в Obsidian `Планы и задачи.md`.

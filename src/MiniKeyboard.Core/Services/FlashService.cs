@@ -11,8 +11,10 @@ public sealed class FlashOutcome
 }
 
 /// <summary>
-/// Заливка: последовательность повторяет оригинал — на каждую запись (ReportID≠0)
-/// предварительно шлётся смена слоя, после пачки пакетов — команда flash-save.
+/// Заливка: последовательность повторяет оригинал — на каждое действие
+/// смена слоя (0xA1) → пакеты → flash-save (как Download в оригинале).
+/// План и выполнение обходят один и тот же <see cref="BuildOperations"/> (MK-03),
+/// поэтому число отчётов в плане совпадает с фактом.
 /// </summary>
 public sealed class FlashService
 {
@@ -21,8 +23,66 @@ public sealed class FlashService
 
     public FlashService(DeviceService device) => _device = device;
 
-    /// <summary>Залить все назначения проекта (все слои).</summary>
-    public FlashOutcome Flash(Project project)
+    /// <summary>Одно действие заливки. <c>Packets == null</c> → пропуск с причиной.</summary>
+    private sealed record FlashOp(
+        int Layer, string Label, string Trigger, ActionDef Action,
+        List<byte[]>? Packets, string? Skip);
+
+    /// <summary>Число отчётов на действие: смена слоя + пакеты + flash-save (MK-03).</summary>
+    private static int ReportsOf(FlashOp op) => (op.Packets?.Count ?? 0) + 2;
+
+    /// <summary>Единый источник для плана и выполнения (MK-03): один обход проекта.</summary>
+    private static List<FlashOp> BuildOperations(Project project)
+    {
+        var ops = new List<FlashOp>();
+        for (int layer = 1; layer <= 3; layer++)
+        {
+            foreach (var ctrl in project.Controls)
+            {
+                if (!ctrl.HasAnyAssignment(layer)) continue;
+
+                foreach (var trigger in ctrl.TriggersOf())
+                {
+                    var action = ctrl.GetAssignment(layer, trigger);
+                    if (action is null || action.Type == ActionType.None) continue;
+
+                    int slotIndex = SlotIndex(ctrl.Kind, trigger);
+                    int? slot = slotIndex < ctrl.Slots.Length ? ctrl.Slots[slotIndex] : null;
+                    if (slot is null)
+                    {
+                        ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
+                            $"⚠ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)}: слот неизвестен — пропущен"));
+                        continue;
+                    }
+
+                    var packets = BuildPackets(action, slot.Value, layer, out string? error);
+                    if (packets is null)
+                    {
+                        ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
+                            $"⚠ L{layer} · {ctrl.Label}: {error}"));
+                        continue;
+                    }
+
+                    ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, packets, null));
+                }
+            }
+        }
+        return ops;
+    }
+
+    /// <summary>Строка действия: план добавляет число отчётов, лог — галочку.</summary>
+    private static string LineOf(FlashOp op, bool forPlan)
+    {
+        string core = $"L{op.Layer} · {op.Label} · {op.Trigger} → {op.Action.Display()}";
+        return forPlan ? $"{core}  [{ReportsOf(op)} отч.]" : $"✓ {core}";
+    }
+
+    /// <summary>
+    /// Залить все назначения проекта (все слои). Вызывается с worker-потока
+    /// (см. MainViewModel.ExecuteFlashAsync); паузы отменяемы через <paramref name="ct"/>.
+    /// </summary>
+    /// <param name="onProgress">Прогресс (сделано отчётов, всего) — вызывается с worker-потока.</param>
+    public FlashOutcome Flash(Project project, Action<int, int>? onProgress = null, CancellationToken ct = default)
     {
         var outcome = new FlashOutcome();
         if (!_device.IsConnected)
@@ -31,91 +91,61 @@ public sealed class FlashService
             return outcome;
         }
 
-        int written = 0;
-        for (int layer = 1; layer <= 3; layer++)
+        var ops = BuildOperations(project);
+        int total = ops.Where(o => o.Packets is not null).Sum(ReportsOf);
+        int done = 0;
+
+        foreach (var op in ops)
         {
-            foreach (var ctrl in project.Controls)
+            if (ct.IsCancellationRequested) { outcome.Lines.Add("✗ Заливка отменена"); break; }
+
+            if (op.Packets is null)
             {
-                if (!ctrl.HasAnyAssignment(layer)) continue;
-
-                foreach (var trigger in ctrl.TriggersOf())
-                {
-                    var action = ctrl.GetAssignment(layer, trigger);
-                    if (action is null || action.Type == ActionType.None) continue;
-
-                    int slotIndex = SlotIndex(ctrl.Kind, trigger);
-                    int? slot = slotIndex < ctrl.Slots.Length ? ctrl.Slots[slotIndex] : null;
-                    if (slot is null)
-                    {
-                        outcome.Lines.Add($"⚠ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)}: слот неизвестен — пропущен");
-                        continue;
-                    }
-
-                    var packets = BuildPackets(action, slot.Value, layer, out string? error);
-                    if (packets is null)
-                    {
-                        outcome.Lines.Add($"⚠ L{layer} · {ctrl.Label}: {error}");
-                        continue;
-                    }
-
-                    // как в оригинале: перед каждой записью — смена слоя (0xA1)
-                    if (!_device.WritePayload(Pkt.SwLayer(layer))) { outcome.Lines.Add("✗ Запись прервана (нет связи)"); return outcome; }
-                    Thread.Sleep(DelayMs);
-
-                    foreach (var packet in packets)
-                    {
-                        if (!_device.WritePayload(packet)) { outcome.Lines.Add("✗ Запись прервана (нет связи)"); return outcome; }
-                        written++;
-                        Thread.Sleep(DelayMs);
-                    }
-
-                    // flash-save после каждого действия (как Download в оригинале)
-                    if (!_device.WritePayload(Pkt.SaveFlash())) { outcome.Lines.Add("✗ Сохранение прервано (нет связи)"); return outcome; }
-                    Thread.Sleep(DelayMs);
-
-                    outcome.Lines.Add($"✓ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)} → {action.Display()}");
-                }
+                outcome.Lines.Add(op.Skip!);
+                continue;
             }
+
+            // как в оригинале: перед каждой записью — смена слоя (0xA1)
+            if (!_device.WritePayload(Pkt.SwLayer(op.Layer))) { outcome.Lines.Add("✗ Запись прервана (нет связи)"); return outcome; }
+            done++; onProgress?.Invoke(done, total);
+            if (!Pause(ct, outcome)) return outcome;
+
+            foreach (var packet in op.Packets)
+            {
+                if (!_device.WritePayload(packet)) { outcome.Lines.Add("✗ Запись прервана (нет связи)"); return outcome; }
+                done++; onProgress?.Invoke(done, total);
+                if (!Pause(ct, outcome)) return outcome;
+            }
+
+            // flash-save после каждого действия (как Download в оригинале) — считаем в плане
+            if (!_device.WritePayload(Pkt.SaveFlash())) { outcome.Lines.Add("✗ Сохранение прервана (нет связи)"); return outcome; }
+            done++; onProgress?.Invoke(done, total);
+            if (!Pause(ct, outcome)) return outcome;
+
+            outcome.Written++;
+            outcome.Lines.Add(LineOf(op, forPlan: false));
         }
 
-        outcome.Written = written;
-        outcome.Success = written > 0;
-        if (!outcome.Success) outcome.Lines.Add("Нечего заливать — нет назначений");
+        outcome.Success = outcome.Written > 0;
+        if (!outcome.Success && !outcome.Lines.Exists(l => l.StartsWith("✗")))
+            outcome.Lines.Add("Нечего заливать — нет назначений");
         return outcome;
+    }
+
+    /// <summary>Пауза между отчётами; false = отмена (ct сработал) — MK-02/MK-03.</summary>
+    private static bool Pause(CancellationToken ct, FlashOutcome outcome)
+    {
+        if (!ct.WaitHandle.WaitOne(DelayMs)) return true;
+        outcome.Lines.Add("✗ Заливка отменена");
+        return false;
     }
 
     /// <summary>План заливки (dry-run): что именно будет отправлено — без записи.</summary>
     public List<string> BuildPlan(Project project)
     {
         var plan = new List<string>();
-        for (int layer = 1; layer <= 3; layer++)
-        {
-            foreach (var ctrl in project.Controls)
-            {
-                if (!ctrl.HasAnyAssignment(layer)) continue;
-                foreach (var trigger in ctrl.TriggersOf())
-                {
-                    var action = ctrl.GetAssignment(layer, trigger);
-                    if (action is null || action.Type == ActionType.None) continue;
-
-                    int slotIndex = SlotIndex(ctrl.Kind, trigger);
-                    int? slot = slotIndex < ctrl.Slots.Length ? ctrl.Slots[slotIndex] : null;
-                    if (slot is null)
-                    {
-                        plan.Add($"⚠ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)}: слот неизвестен — будет пропущен");
-                        continue;
-                    }
-                    var packets = BuildPackets(action, slot.Value, layer, out string? error);
-                    if (packets is null)
-                    {
-                        plan.Add($"⚠ L{layer} · {ctrl.Label}: {error}");
-                        continue;
-                    }
-                    int reports = packets.Count + 1; // + flash-save
-                    plan.Add($"L{layer} · {ctrl.Label} · {Triggers.Title(trigger)} → {action.Display()}  [{reports} отч.]");
-                }
-            }
-        }
+        foreach (var op in BuildOperations(project))
+            plan.Add(op.Packets is null ? op.Skip! : LineOf(op, forPlan: true));
         return plan;
     }
 

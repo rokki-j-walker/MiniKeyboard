@@ -173,6 +173,8 @@ public sealed class MainViewModel : ObservableObject
 
     // план заливки (dry-run)
     private List<string> _flashPlan = new();
+    private CancellationTokenSource? _flashCts; // MK-04: отмена идущей заливки
+    private int _flashDone, _flashTotal;        // MK-04: прогресс в оверлее
     private ObservableCollection<SnapshotItemVM> _snapshotItems = new();
 
     /// <summary>Пресеты размера сетки (квадратные).</summary>
@@ -196,6 +198,7 @@ public sealed class MainViewModel : ObservableObject
         _device.ConnectionChanged += ok => RunOnUi(() =>
         {
             DeviceOk = ok;
+            _observer.InvalidateDeviceCache(); // hDevice мог смениться при переподключении (MK-01)
             ApplyDeviceText();
             RefreshDevices();
         });
@@ -206,7 +209,11 @@ public sealed class MainViewModel : ObservableObject
         DeleteProjectCommand = new RelayCommand(_ => ShowDeleteOverlay(), _ => _current is not null);
         ConfirmPrimaryCommand = new RelayCommand(_ => ConfirmPrimary(), _ => _overlay != OverlayKind.None);
         ConfirmDangerCommand = new RelayCommand(_ => ConfirmDanger(), _ => _overlay != OverlayKind.None);
-        CancelOverlayCommand = new RelayCommand(_ => Overlay = OverlayKind.None, _ => _overlay != OverlayKind.None);
+        CancelOverlayCommand = new RelayCommand(_ =>
+        {
+            if (_isFlashing) CancelFlash(); // MK-04: Esc/«Отмена» во время заливки = отмена заливки
+            else Overlay = OverlayKind.None;
+        }, _ => _overlay != OverlayKind.None);
         SaveAndFlashCommand = new RelayCommand(_ => PrepareSaveAndFlash(), _ => _current is not null && !_isFlashing);
         ResetCommand = new RelayCommand(_ => Reset(), _ => _current is not null && _isDirty);
         UndoCommand = new RelayCommand(_ => Undo(), _ => _current is not null && _undo.Count > 0);
@@ -305,12 +312,14 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _selectedDevice, value)) return;
+            _observer.InvalidateDeviceCache(); // выбрано другое устройство → перепроверить фильтр VID (MK-01)
             if (value is not null) _device.SelectDevice(value.Path);
         }
     }
 
     private void RefreshDevices()
     {
+        _observer.InvalidateDeviceCache(); // список устройств обновился → кэш Raw Input мог устареть (MK-01)
         var list = _device.GetCandidates();
         Devices.Clear();
         foreach (var d in list) Devices.Add(d);
@@ -691,6 +700,7 @@ public sealed class MainViewModel : ObservableObject
     private void SendLed(int mode)
     {
         if (_current is null) return;
+        if (_isFlashing) { StatusLine = "Идёт заливка — LED-команда не отправлена"; return; } // MK-02
         if (!_device.IsConnected) { StatusLine = "Нет подключения — LED-команда не отправлена"; return; }
         var outcome = _flash.SendLed(_currentLayer, mode);
         foreach (var l in outcome.Lines) Storage.Log(l);
@@ -1192,32 +1202,72 @@ public sealed class MainViewModel : ObservableObject
         Overlay = OverlayKind.FlashConfirm;
     }
 
-    /// <summary>Шаг 2 — непосредственная заливка (после подтверждения плана).</summary>
+    /// <summary>Шаг 2 — непосредственная заливка (после подтверждения плана).
+    /// MK-04: управляемая операция — прогресс в оверлее, отмена, ошибки в лог/статус,
+    /// полное поглощение исключений (нет unobserved task), защита от повторного запуска.</summary>
     private async Task ExecuteFlashAsync()
     {
         if (_current is null || _isFlashing) return;
         _isFlashing = true;
+        _flashCts = new CancellationTokenSource();
+        _flashDone = 0;
+        _flashTotal = 0;
+        _device.SetBusy(true); // MK-02: UI-Tick не трогает устройство во время заливки
+        Raise(nameof(OverlayPrimaryText));  // кнопка оверлея → «Отмена»
+        Raise(nameof(OverlayFlashText));    // показать строку прогресса
         RelayCommand.InvalidateRequerySuggested();
         try
         {
             StatusLine = "Заливка…";
             var project = _current;
-            var outcome = await Task.Run(() => _flash.Flash(project));
+            var ct = _flashCts.Token;
+            var outcome = await Task.Run(() => _flash.Flash(project, (d, t) => RunOnUi(() =>
+            {
+                _flashDone = d;
+                _flashTotal = t;
+                Raise(nameof(OverlayFlashText));
+                StatusLine = $"Заливка… {d}/{t}";
+            }), ct), ct);
+
             foreach (var line in outcome.Lines) Storage.Log(line);
             if (outcome.Success)
             {
                 Storage.SaveFlashSnapshot(project);
                 Raise(nameof(PassportSnapshots));
             }
+            string last = outcome.Lines.Count > 0 ? outcome.Lines[^1] : "нет событий";
             StatusLine = outcome.Success
-                ? $"Заливка завершена: {outcome.Written} пакет(ов) · {outcome.Lines[^1]}"
-                : outcome.Lines[^1];
+                ? $"Заливка завершена: {outcome.Written} действий · {last}"
+                : last;
+        }
+        catch (OperationCanceledException)
+        {
+            Storage.Log("Заливка отменена пользователем");
+            StatusLine = "Заливка отменена";
+        }
+        catch (Exception ex)
+        {
+            Storage.Log($"Ошибка заливки: {ex.GetType().Name}: {ex.Message}");
+            StatusLine = $"Ошибка заливки: {ex.Message}";
         }
         finally
         {
+            _flashCts?.Dispose();
+            _flashCts = null;
             _isFlashing = false;
+            _device.SetBusy(false);
+            Overlay = OverlayKind.None; // оверлей закрывается по завершении (а не до)
+            Raise(nameof(OverlayPrimaryText));
+            Raise(nameof(OverlayFlashText));
             RelayCommand.InvalidateRequerySuggested();
         }
+    }
+
+    /// <summary>Отмена идущей заливки (кнопка «Отмена» в оверлее).</summary>
+    private void CancelFlash()
+    {
+        _flashCts?.Cancel();
+        StatusLine = "Отмена заливки…";
     }
 
     private void Reset()
@@ -1335,7 +1385,7 @@ public sealed class MainViewModel : ObservableObject
     public string OverlayPrimaryText => _overlay switch
     {
         OverlayKind.Close => "Сохранить и выйти",
-        OverlayKind.FlashConfirm => "Залить",
+        OverlayKind.FlashConfirm => _isFlashing ? "Отмена" : "Залить", // MK-04
         OverlayKind.History => "Закрыть",
         _ => "Создать",
     };
@@ -1343,7 +1393,9 @@ public sealed class MainViewModel : ObservableObject
     public string OverlayDangerText => _overlay == OverlayKind.Close ? "Выйти без сохранения" : "Удалить";
     public string OverlayDeleteText => $"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.";
     public string OverlayCloseText => $"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.";
-    public string OverlayFlashText => string.Join(Environment.NewLine, _flashPlan);
+    public string OverlayFlashText => _isFlashing
+        ? $"Заливка… {_flashDone}/{_flashTotal}\n\n" + string.Join(Environment.NewLine, _flashPlan)
+        : string.Join(Environment.NewLine, _flashPlan);
 
     public string NewProjectName
     {
@@ -1379,8 +1431,10 @@ public sealed class MainViewModel : ObservableObject
             case OverlayKind.Create: CreateProject(); break;
             case OverlayKind.Close: SaveAndClose(); break;
             case OverlayKind.FlashConfirm:
-                Overlay = OverlayKind.None;
-                _ = ExecuteFlashAsync();
+                // MK-04: оверлей НЕ закрываем до завершения — он показывает прогресс;
+                // повторный клик при идущей заливке = отмена
+                if (_isFlashing) CancelFlash();
+                else _ = ExecuteFlashAsync();
                 break;
             case OverlayKind.History: Overlay = OverlayKind.None; break;
         }
@@ -1501,6 +1555,11 @@ public sealed class MainViewModel : ObservableObject
 
     public bool TryClose()
     {
+        if (_isFlashing) // MK-04: окно не закрывается молча во время заливки
+        {
+            StatusLine = "Идёт заливка — дождитесь завершения или нажмите «Отмена»";
+            return false;
+        }
         if (!IsDirty) return true;
         Overlay = OverlayKind.Close;
         return false;

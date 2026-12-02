@@ -345,9 +345,9 @@ public partial class MainForm : Form
             if (_projectsList.SelectedItem is ProjectItemVM p) _vm.SelectedProjectItem = p;
         };
 
-        // ---- ПАСПОРТ ----
+        // ---- СВОДКА (бывш. ПАСПОРТ) ----
         _passport = new CardPanel();
-        _ppTitle = MakeSectionLabel("ПАСПОРТ");
+        _ppTitle = MakeSectionLabel("СВОДКА");
         _passport.Controls.Add(_ppTitle);
         // как в WPF: ключи только у первых двух строк, остальные — на всю ширину
         string[] ppKeys = { "Шаблон:", "Назначено:" };
@@ -379,8 +379,8 @@ public partial class MainForm : Form
             _ppValues.Add(val);
         }
 
-        // ---- ПАЛИТРА ----
-        _lblPalette = MakeSectionLabel("ПАЛИТРА");
+        // ---- ДОСТУПНЫЕ КНОВКИ (бывш. ПАЛИТРА) ----
+        _lblPalette = MakeSectionLabel("ДОСТУПНЫЕ КНОВКИ");
         _palette = new PalettePanel();
         _palette.TileDoubleClicked += id => _vm.AddControlFromPalette(id);
 
@@ -525,8 +525,7 @@ public partial class MainForm : Form
     {
         // ---- карточка «НАЗНАЧЕНИЕ» ----
         var assignCard = new CardPanel();
-        _assignTitle = MakeSectionLabel("НАЗНАЧЕНИЕ");
-        _assignInfo = new Label
+        _assignTitle = MakeSectionLabel("НАЗНАЧЕНИЕ");        _assignInfo = new Label
         {
             Font = _fontCaption,
             AutoSize = false,
@@ -903,7 +902,7 @@ public partial class MainForm : Form
         _field.Recalculate();
     }
 
-    /// <summary>Левая колонка сверху вниз: ПРОЕКТЫ → список → ПАСПОРТ → ПАЛИТРА → плитки → ГОРЯЧИЕ КЛАВИШИ.</summary>
+    /// <summary>Левая колонка сверху вниз: ПРОЕКТЫ → список → СВОДКА → ДОСТУПНЫЕ КНОВКИ → плитки → ГОРЯЧИЕ КЛАВИШИ.</summary>
     private void LayoutLeft()
     {
         if (_projectsList is null) return;
@@ -918,7 +917,7 @@ public partial class MainForm : Form
         y += 34 + 10;
         int listTop = y;
 
-        // снизу вверх: горячие клавиши → плитки палитры → подпись ПАЛИТРА
+        // снизу вверх: горячие клавиши → плитки палитры → подпись «ДОСТУПНЫЕ КНОВКИ»
         int hkH = 245;
         int hkY = h - hkH;
         _hotkeys.SetBounds(0, hkY, w, hkH);
@@ -1088,6 +1087,9 @@ public partial class MainForm : Form
             case nameof(MainViewModel.ShowFlashText):
             case nameof(MainViewModel.ShowHistory):
                 UpdateOverlay();
+                break;
+            case nameof(MainViewModel.OverlayFlashText): // прогресс заливки (MK-04)
+                if (_vm.ShowFlashText) _ovFlash.Text = _vm.OverlayFlashText;
                 break;
             case nameof(MainViewModel.PassportTemplateName):
             case nameof(MainViewModel.PassportAssignedText):

@@ -183,8 +183,10 @@ public static class LangService
         ["Снапшоты:"] = "Snapshots:",
         // секции
         ["ПРОЕКТЫ"] = "PROJECTS",
-        ["ПАСПОРТ"] = "PASSPORT",
-        ["ПАЛИТРА"] = "PALETTE",
+        ["СВОДКА"] = "SUMMARY",
+        ["ДОСТУПНЫЕ КНОВКИ"] = "AVAILABLE KEYS",
+        ["ПАСПОРТ"] = "SUMMARY",
+        ["ПАЛИТРА"] = "AVAILABLE KEYS",
         ["ГОРЯЧИЕ КЛАВИШИ"] = "HOTKEYS",
         ["НАЗНАЧЕНИЕ"] = "ACTION",
         ["СВЕРКА С УСТРОЙСТВОМ"] = "DEVICE CHECK",
@@ -290,5 +292,23 @@ public static class LangService
         // слоты
         ["слот {0}"] = "slot {0}",
         ["слоты {0}/{1}/{2}"] = "slots {0}/{1}/{2}",
+        // шаблоны и ручные элементы
+        ["— Без шаблона —"] = "— No template —",
+        ["Кнопка"] = "Button",
+        ["Крутилка"] = "Encoder",
+        ["Кнопка {0}"] = "Button {0}",
+        ["Крутилка {0}"] = "Encoder {0}",
+        ["Подключено: {0}"] = "Connected: {0}",
+        ["Найдено устройств: {0}"] = "Devices found: {0}",
+        // заголовки оверлеев
+        ["Новый проект"] = "New project",
+        ["Удаление проекта"] = "Delete project",
+        ["Несохранённые изменения"] = "Unsaved changes",
+        ["Заливка на устройство"] = "Flash to device",
+        ["История заливок"] = "Flash history",
+        ["Удалить проект «{0}»? Это действие нельзя отменить."]
+            = "Delete project “{0}”? This cannot be undone.",
+        ["В проекте «{0}» есть несохранённые изменения. Черновик автосохранён."]
+            = "Project “{0}” has unsaved changes. A draft was autosaved.",
     };
 }

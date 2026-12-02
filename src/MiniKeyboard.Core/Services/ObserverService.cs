@@ -7,16 +7,20 @@ namespace MiniKeyboard.Services;
 /// Наблюдатель «что устройство шлёт само» — для сверки с проектом:
 ///  • consumer-интерфейс (MI_02&Col02): медиа-кадры вида 02 &lt;usage&gt; 00;
 ///  • Raw Input (клавиатура/мышь) с фильтром по VID устройства — нажатия кнопок.
-/// Ничего не пишет в устройство, только читает.
+/// Ничего не пишет в устройство, только читает. Разбор Raw Input — в <see cref="RawInputParser"/>.
 /// </summary>
 public sealed class ObserverService : IDisposable
 {
     private const string DeviceHw = "VID_1189&PID_8890";
     private const string ConsumerHw = "MI_02&COL02";
 
+    // HID-отчёт: ReportID + до 64 байт данных → максимум 65 (MK-01: кадр 4 байта,
+    // буфер в 3 байта обрезал отчёт и ронял перезапуск чтения)
+    private const int ConsumerBufLen = 65;
+
     private IntPtr _consHandle = IntPtr.Zero;
     private IntPtr _consEvent;
-    private readonly byte[] _consBuf = new byte[3];
+    private readonly byte[] _consBuf = new byte[ConsumerBufLen];
     private Overlapped _consOv;
     private bool _consArmed;
 
@@ -62,7 +66,8 @@ public sealed class ObserverService : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetOverlappedResult(IntPtr h, ref Overlapped ov, out uint n, bool wait);
 
-    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr h, int ms);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr h, int ms);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterRawInputDevices([MarshalAs(UnmanagedType.LPArray)] RawInputDevice[] p, uint n, uint size);
@@ -89,6 +94,15 @@ public sealed class ObserverService : IDisposable
         catch { _rawRegistered = false; }
     }
 
+    /// <summary>
+    /// Сбросить кэш hDevice → «наше устройство»: вызывать при смене/переподключении
+    /// устройства (MK-01, п.6 — кэш жил вечно и не инвалидировался).
+    /// </summary>
+    public void InvalidateDeviceCache()
+    {
+        lock (_isTarget) _isTarget.Clear();
+    }
+
     /// <summary>Поллинг: открыть consumer-интерфейс и снимать входящие отчёты.</summary>
     public void Tick()
     {
@@ -101,7 +115,7 @@ public sealed class ObserverService : IDisposable
         if (ok && n >= 2 && _consBuf[0] == 0x02)
         {
             byte usage = _consBuf[1];
-            var (code, label) = DecodeConsumer(usage);
+            var (code, label) = RawInputParser.DecodeConsumerUsage(usage);
             if (code is not null)
                 Observed?.Invoke("media", code!, label!);
         }
@@ -114,7 +128,7 @@ public sealed class ObserverService : IDisposable
 
         ResetEvent(_consEvent);
         Array.Clear(_consBuf);
-        _consArmed = ReadFile(_consHandle, _consBuf, 3, out _, ref _consOv)
+        _consArmed = ReadFile(_consHandle, _consBuf, _consBuf.Length, out _, ref _consOv)
                      || Marshal.GetLastWin32Error() == 997;
     }
 
@@ -139,7 +153,7 @@ public sealed class ObserverService : IDisposable
                     var ev = CreateEvent(IntPtr.Zero, true, false, IntPtr.Zero);
                     var ov = new Overlapped { hEvent = ev };
                     ResetEvent(ev);
-                    if (!ReadFile(h, _consBuf, 3, out _, ref ov) && Marshal.GetLastWin32Error() != 997)
+                    if (!ReadFile(h, _consBuf, _consBuf.Length, out _, ref ov) && Marshal.GetLastWin32Error() != 997)
                     {
                         CloseHandle(h);
                         CloseHandle(ev);
@@ -164,24 +178,13 @@ public sealed class ObserverService : IDisposable
         _consArmed = false;
     }
 
-    private static (string? Code, string? Label) DecodeConsumer(byte usage) => usage switch
-    {
-        0xB5 => ("B5", "Next Song"),
-        0xB6 => ("B6", "Prev Song"),
-        0xCD => ("CD", "Play/Pause"),
-        0xE9 => ("E9", "Volume+"),
-        0xEA => ("EA", "Volume−"),
-        0xE2 => ("E2", "Mute"),
-        _ => (null, null), // 0x00 = отпускание и прочее — не показываем
-    };
-
     /// <summary>Вызвать из WndProc окна при msg == WM_INPUT (0x00FF).</summary>
     public void OnRawInput(IntPtr lParam)
     {
         if (!_rawRegistered) return;
         try
         {
-            uint hdr = (uint)(8 + 2 * IntPtr.Size);
+            uint hdr = (uint)RawInputParser.HeaderSize;
             uint size = 0;
             GetRawInputData(lParam, 0x10000003, IntPtr.Zero, ref size, hdr);
             if (size == 0 || size >= 1024) return;
@@ -190,34 +193,14 @@ public sealed class ObserverService : IDisposable
             try
             {
                 if (GetRawInputData(lParam, 0x10000003, buf, ref size, hdr) == 0) return;
-                uint dwType = (uint)Marshal.ReadInt32(buf, 0);
-                long hDev = Marshal.ReadInt64(buf, 8);
+                var data = new byte[size];
+                Marshal.Copy(buf, data, 0, (int)size);
+
+                long hDev = RawInputParser.GetDeviceHandle(data);
                 if (hDev == 0 || !IsTargetDevice(hDev)) return; // только наш макропад
 
-                if (dwType == 0) // клавиатура
-                {
-                    int vkey = Marshal.ReadInt16(buf, (int)hdr + 6);
-                    int flags = Marshal.ReadInt16(buf, (int)hdr + 2);
-                    if ((flags & 1) == 0 && vkey > 0) // только нажатия
-                        Observed?.Invoke("key", $"VK{vkey:X2}", KeyName(vkey));
-                }
-                else if (dwType == 1) // мышь
-                {
-                    ushort usFlags = (ushort)Marshal.ReadInt16(buf, (int)hdr);
-                    if ((usFlags & 0x0800) != 0) // колесо
-                    {
-                        short delta = Marshal.ReadInt16(buf, (int)hdr + 4);
-                        Observed?.Invoke("mouse", delta > 0 ? "wheel-up" : "wheel-down",
-                            delta > 0 ? "Колесо вверх" : "Колесо вниз");
-                    }
-                    else
-                    {
-                        uint buttons = (uint)Marshal.ReadInt32(buf, (int)hdr + 8);
-                        if ((buttons & 0x0001) != 0) Observed?.Invoke("mouse", "left", "ЛКМ");
-                        else if ((buttons & 0x0004) != 0) Observed?.Invoke("mouse", "right", "ПКМ");
-                        else if ((buttons & 0x0010) != 0) Observed?.Invoke("mouse", "middle", "СКМ");
-                    }
-                }
+                if (RawInputParser.Parse(data) is { } ev)
+                    Observed?.Invoke(ev.Category, ev.Code, ev.Label);
             }
             finally { Marshal.FreeHGlobal(buf); }
         }
@@ -247,19 +230,6 @@ public sealed class ObserverService : IDisposable
             return target;
         }
     }
-
-    private static string KeyName(int vk) => vk switch
-    {
-        >= 0x30 and <= 0x39 => ((char)vk).ToString(),           // 0-9
-        >= 0x41 and <= 0x5A => ((char)vk).ToString(),           // A-Z
-        >= 0x70 and <= 0x79 => "F" + (vk - 0x6F),               // F1-F10
-        0x7A => "F11", 0x7B => "F12",
-        0x0D => "Enter", 0x1B => "Esc", 0x08 => "Backspace", 0x09 => "Tab",
-        0x20 => "Space", 0x2E => "Delete", 0x2D => "Insert",
-        0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down",
-        0x70 - 1 => "Pause",
-        _ => $"VK 0x{vk:X2}",
-    };
 
     private static string MakePath(string instanceId)
     {

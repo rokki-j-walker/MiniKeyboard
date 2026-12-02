@@ -28,10 +28,18 @@ public sealed class DeviceService : IDisposable
     private IntPtr _readEvent;
     private byte[] _readBuf = new byte[65];
     private Overlapped _readOv;
-    private bool _connected;
+    private volatile bool _connected;
+
+    // MK-02: все операции с handle под одним lock; пока идёт заливка (_busy),
+    // UI-Tick вообще не трогает устройство — UI не блокируется на ожидании
+    private readonly object _sync = new();
+    private volatile bool _busy;
 
     public bool IsConnected => _connected;
     public string? DevicePath { get; private set; }
+
+    /// <summary>Заливка активна: Tick пропускает шаг (MK-02).</summary>
+    public void SetBusy(bool busy) => _busy = busy;
 
     /// <summary>Событие лога (строка).</summary>
     public event Action<string>? Log;
@@ -73,8 +81,12 @@ public sealed class DeviceService : IDisposable
     /// <summary>Вызывается по таймеру из UI: подключение/проверка живости.</summary>
     public void Tick()
     {
-        if (!_connected) TryConnect();
-        else CheckAlive();
+        if (_busy) return; // идёт заливка — не мешаем и не блокируем UI (MK-02)
+        lock (_sync)
+        {
+            if (!_connected) TryConnect();
+            else CheckAlive();
+        }
     }
 
     private bool _diagNoPathLogged;
@@ -176,27 +188,34 @@ public sealed class DeviceService : IDisposable
 
     private void Disconnect(string reason)
     {
-        if (!_connected) return;
-        _connected = false;
-        if (_handle != IntPtr.Zero) { CloseHandle(_handle); _handle = IntPtr.Zero; }
-        if (_readEvent != IntPtr.Zero) { CloseHandle(_readEvent); _readEvent = IntPtr.Zero; }
-        DevicePath = null;
-        Log?.Invoke(reason);
-        ConnectionChanged?.Invoke(false);
+        lock (_sync) // реентерабельно: вызывается и из Tick/WritePayload под тем же lock
+        {
+            if (!_connected) return;
+            _connected = false;
+            if (_handle != IntPtr.Zero) { CloseHandle(_handle); _handle = IntPtr.Zero; }
+            if (_readEvent != IntPtr.Zero) { CloseHandle(_readEvent); _readEvent = IntPtr.Zero; }
+            DevicePath = null;
+            Log?.Invoke(reason);
+        }
+        ConnectionChanged?.Invoke(false); // вне lock — обработчик может вернуться в сервис
     }
 
     /// <summary>Записать полезную нагрузку (≤8 байт) как output-отчёт 65 байт с ReportID=3.</summary>
     public bool WritePayload(byte[] payload)
     {
-        if (!_connected) return false;
-        var full = BuildReport(payload);
-        if (!WriteOn(_handle, full, out uint written))
+        lock (_sync)
         {
-            Log?.Invoke($"Ошибка записи: {Marshal.GetLastWin32Error()}");
-            Disconnect("Запись не удалась — устройство отключено");
-            return false;
+            if (!_connected) return false;
+            var full = BuildReport(payload);
+            if (!WriteOn(_handle, full, out uint written))
+            {
+                int err = Marshal.GetLastWin32Error();
+                Log?.Invoke($"Ошибка записи (Win32 {err})");
+                Disconnect("Запись не удалась — устройство отключено");
+                return false;
+            }
+            return written == 65;
         }
-        return written == 65;
     }
 
     private static byte[] BuildReport(byte[] payload)
@@ -304,8 +323,10 @@ public sealed class DeviceService : IDisposable
 
     private static string ShortPath(string path)
     {
-        int i = path.IndexOf('#');
-        return i > 0 ? path.Substring(2, Math.Min(46, path.Length - 2)) : path;
+        // \\?\HID#<hw>#<instance>#{guid} → HID#<hw>#<instance> (без префикса и GUID)
+        string s = path.StartsWith(@"\\?\") ? path[4..] : path;
+        int g = s.IndexOf("#{", StringComparison.Ordinal);
+        return g > 0 ? s[..g] : s;
     }
 
     public void Dispose() => Disconnect("Служба остановлена");
