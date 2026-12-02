@@ -454,7 +454,8 @@ public partial class MainForm : Form
         for (int i = 0; i < 3; i++)
         {
             int layer = i + 1;
-            var chip = new ChipButton { Width = 76, Height = 28, Text = $"Layer {layer}", Font = Font };
+            var chip = new ChipButton { Width = 76, Height = 28, Font = Font };
+            T(chip, $"Слой {layer}"); // MK-08: «Слой 1» / «Layer 1» — через словарь
             chip.Click += (_, _) =>
             {
                 if (_vm.SetLayerCommand.CanExecute(layer)) _vm.SetLayerCommand.Execute(layer);
@@ -1295,6 +1296,10 @@ public partial class MainForm : Form
         _status.Text = _vm.StatusLine;
         _deviceText.Text = _vm.DeviceText;
         ApplyStaticTexts(); // перевести статические подписи формы
+        UpdateOverlay();    // MK-08: тексты оверлея пересчитываются через T()
+        UpdatePassport();   // MK-08: «Без шаблона» и пр.
+        _dirtyBadge.Text = _vm.DirtyBadgeText;
+        SyncCategoryTabs(); // подписи категорий
     }
 
     /// <summary>Синхронизация списка языков с текущим выбором VM.</summary>

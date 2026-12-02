@@ -27,9 +27,14 @@ public static class LangService
     /// <summary>Код текущего языка ("ru", "en", …).</summary>
     public static string Current { get; private set; } = "ru";
 
-    public static bool IsEnglish => !string.Equals(Current, "ru", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Английский — только код en (раньше любое не-ru считалось английским — MK-08).</summary>
+    public static bool IsEnglish => string.Equals(Current, "en", StringComparison.OrdinalIgnoreCase);
 
     public static event Action? Changed;
+
+    // кэш regex для шаблонов с плейсхолдерами (MK-08: не строить regex на каждый вызов T)
+    private static readonly Dictionary<string, System.Text.RegularExpressions.Regex> _patternCache = new();
+    private static readonly object _patternLock = new();
 
     static LangService()
     {
@@ -74,10 +79,11 @@ public static class LangService
         }
 
         // дополняем en встроенными ключами, которых нет в файле (файл мог быть создан раньше)
+        bool enMerged = false;
         if (found.TryGetValue("en", out var en))
         {
             foreach (var kv in BuiltinEn)
-                if (!en.ContainsKey(kv.Key)) en[kv.Key] = kv.Value;
+                if (!en.ContainsKey(kv.Key)) { en[kv.Key] = kv.Value; enMerged = true; }
         }
 
         lock (_lock) _all.Clear();
@@ -85,7 +91,27 @@ public static class LangService
         {
             foreach (var kv in found) _all[kv.Key] = kv.Value;
         }
+        lock (_patternLock) _patternCache.Clear(); // словари обновились — кэш шаблонов устарел
+
+        // MK-08: файл на диске дополняем, чтобы en.json всегда совпадал с BuiltinEn
+        if (enMerged && found.ContainsKey("en"))
+            WriteLangFile("en", "English", en!);
+
         Languages = list.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static void WriteLangFile(string code, string name, Dictionary<string, string> strings)
+    {
+        try
+        {
+            var doc = new LangFile { Name = name, Strings = strings };
+            File.WriteAllText(Path.Combine(Dir, code + ".json"), JsonSerializer.Serialize(doc, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            }));
+        }
+        catch (Exception ex) { Storage.Log($"ОШИБКА записи языкового файла {code}.json: {ex.Message}"); }
     }
 
     private static void EnsureDefault(string code, string name, Dictionary<string, string> strings)
@@ -116,9 +142,7 @@ public static class LangService
             foreach (var kv in dict)
             {
                 if (kv.Key.IndexOf('{') < 0) continue;
-                var pattern = "^" + System.Text.RegularExpressions.Regex.Escape(kv.Key)
-                    .Replace(@"\{0\}", "(.*?)").Replace(@"\{1\}", "(.*?)") + "$";
-                var m = System.Text.RegularExpressions.Regex.Match(text, pattern);
+                var m = Pattern(kv.Key).Match(text);
                 if (!m.Success) continue;
                 var args = new string[m.Groups.Count - 1];
                 for (int i = 0; i < args.Length; i++) args[i] = m.Groups[i + 1].Value;
@@ -127,6 +151,21 @@ public static class LangService
             }
         }
         return text;
+    }
+
+    /// <summary>Regex шаблона с плейсхолдерами — строится один раз на ключ (MK-08).</summary>
+    private static System.Text.RegularExpressions.Regex Pattern(string key)
+    {
+        lock (_patternLock)
+        {
+            if (_patternCache.TryGetValue(key, out var rx)) return rx;
+            var pattern = "^" + System.Text.RegularExpressions.Regex.Escape(key)
+                .Replace(@"\{0\}", "(.*?)").Replace(@"\{1\}", "(.*?)") + "$";
+            rx = new System.Text.RegularExpressions.Regex(pattern,
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+            _patternCache[key] = rx;
+            return rx;
+        }
     }
 
     /// <summary>Перевод многострочного текста (построчно).</summary>
@@ -257,7 +296,7 @@ public static class LangService
         ["Проект «{0}» создан без шаблона — перетаскивайте плитки «Кнопка»/«Крутилка»"]
             = "Project “{0}” created without template — drag the “Button”/“Encoder” tiles",
         ["Проект «{0}» создан из шаблона «{1}»"] = "Project “{0}” created from template “{1}”",
-        ["Проект «{0}» удалён"] = "Project “{0}» deleted",
+        ["Проект «{0}» удалён"] = "Project “{0}” deleted",
         ["Элемент удалён из раскладки"] = "Element removed from layout",
         ["Удалено элементов: {0}"] = "{0} element(s) removed",
         ["Скопировано: 1 элемент"] = "Copied: 1 element",
@@ -294,10 +333,16 @@ public static class LangService
         ["слоты {0}/{1}/{2}"] = "slots {0}/{1}/{2}",
         // шаблоны и ручные элементы
         ["— Без шаблона —"] = "— No template —",
+        ["Без шаблона"] = "No template",
+        ["3 кнопки + крутилка"] = "3 buttons + encoder",
+        ["Mini16 (16 кнопок + 3 крутилки)"] = "Mini16 (16 buttons + 3 encoders)",
         ["Кнопка"] = "Button",
         ["Крутилка"] = "Encoder",
+        ["Энкодер"] = "Encoder",
         ["Кнопка {0}"] = "Button {0}",
         ["Крутилка {0}"] = "Encoder {0}",
+        ["● есть изменения"] = "● unsaved changes",
+        ["Слой {0} — отправлен на устройство"] = "Layer {0} — sent to device",
         ["Подключено: {0}"] = "Connected: {0}",
         ["Найдено устройств: {0}"] = "Devices found: {0}",
         // заголовки оверлеев

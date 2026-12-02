@@ -514,9 +514,7 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Паспорт проекта (левая колонка) ----------
 
-    public string PassportTemplateName => _current is null
-        ? "—"
-        : (_templates.FirstOrDefault(t => t.Id == _current.TemplateId)?.Name ?? "Без шаблона");
+    // PassportTemplateName объявлен рядом с DirtyBadgeText (перевод через T — MK-08)
 
     public int PassportTotal => _current?.Controls.Count ?? 0;
 
@@ -1392,7 +1390,9 @@ public sealed class MainViewModel : ObservableObject
     public bool ShowHistory => _overlay == OverlayKind.History;
     public bool ShowDangerButton => _overlay is OverlayKind.Delete or OverlayKind.Close;
 
-    public string OverlayTitle => _overlay switch
+    // Оверлеи: тексты переводятся через T() (MK-08 — раньше возвращали русский напрямую)
+
+    public string OverlayTitle => LangService.T(_overlay switch
     {
         OverlayKind.Create => "Новый проект",
         OverlayKind.Delete => "Удаление проекта",
@@ -1400,19 +1400,19 @@ public sealed class MainViewModel : ObservableObject
         OverlayKind.FlashConfirm => "Заливка на устройство",
         OverlayKind.History => "История заливок",
         _ => "",
-    };
+    });
 
-    public string OverlayPrimaryText => _overlay switch
+    public string OverlayPrimaryText => LangService.T(_overlay switch
     {
         OverlayKind.Close => "Сохранить и выйти",
         OverlayKind.FlashConfirm => _isFlashing ? "Отмена" : "Залить", // MK-04
         OverlayKind.History => "Закрыть",
         _ => "Создать",
-    };
+    });
 
-    public string OverlayDangerText => _overlay == OverlayKind.Close ? "Выйти без сохранения" : "Удалить";
-    public string OverlayDeleteText => $"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.";
-    public string OverlayCloseText => $"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.";
+    public string OverlayDangerText => LangService.T(_overlay == OverlayKind.Close ? "Выйти без сохранения" : "Удалить");
+    public string OverlayDeleteText => LangService.T($"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.");
+    public string OverlayCloseText => LangService.T($"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.");
     public string OverlayFlashText => _isFlashing
         ? $"Заливка… {_flashDone}/{_flashTotal}\n\n" + string.Join(Environment.NewLine, _flashPlan)
         : string.Join(Environment.NewLine, _flashPlan);
@@ -1693,6 +1693,14 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = _statusRaw;
         ApplyDeviceText();
         Raise(nameof(LangButtonText));
+        Raise(nameof(DirtyBadgeText)); // MK-08: бейдж тоже переводится
+        Raise(nameof(OverlayTitle));
+        Raise(nameof(OverlayPrimaryText));
+        Raise(nameof(OverlayDangerText));
+        Raise(nameof(OverlayDeleteText));
+        Raise(nameof(OverlayCloseText));
+        Raise(nameof(OverlayFlashText));
+        Raise(nameof(PassportTemplateName)); // «Без шаблона» и имена шаблонов
         UpdateVisuals();
     }
 
@@ -1718,7 +1726,11 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public string DirtyBadgeText => _isDirty ? "● есть изменения" : "";
+    public string DirtyBadgeText => _isDirty ? LangService.T("● есть изменения") : "";
+
+    public string PassportTemplateName => _current is null
+        ? "—"
+        : LangService.T(_templates.FirstOrDefault(t => t.Id == _current.TemplateId)?.Name ?? "Без шаблона");
 
     public string SelectedInfoText
     {
