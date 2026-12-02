@@ -1,5 +1,6 @@
 using MiniKeyboard.Models;
 using MiniKeyboard.ViewModels;
+using MiniKeyboard.WinForms.Ui;
 
 namespace MiniKeyboard.WinForms;
 
@@ -10,9 +11,9 @@ namespace MiniKeyboard.WinForms;
 public sealed class TemplateEditorForm : Form
 {
     private readonly TemplateEditorViewModel _vm = new();
-    private readonly ListBox _lstTpl = new();
+    private readonly ThemedListBox _lstTpl = new();
     private readonly TextBox _txtName = new();
-    private readonly ListBox _lstControls = new();
+    private readonly ThemedListBox _lstControls = new();
     private readonly Label _err = new();
     private readonly Button _btnAddBtn = new();
     private readonly Button _btnAddEnc = new();
@@ -40,10 +41,9 @@ public sealed class TemplateEditorForm : Form
         _lstTpl.Dock = DockStyle.None;
         _lstTpl.Location = new Point(12, 34);
         _lstTpl.Size = new Size(210, 300);
-        _lstTpl.BackColor = Color.FromArgb(11, 18, 32);
-        _lstTpl.ForeColor = Color.FromArgb(230, 237, 247);
         _lstTpl.BorderStyle = BorderStyle.FixedSingle;
         _lstTpl.DisplayMember = "Name";
+        _lstTpl.ApplyTheme();
         _lstTpl.SelectedIndexChanged += (_, _) =>
         {
             if (_syncing) return;
@@ -85,9 +85,8 @@ public sealed class TemplateEditorForm : Form
         var lblCtl = new Label { Text = "Состав (кнопки и крутилки)", AutoSize = true, Location = new Point(240, 68) };
         _lstControls.Location = new Point(240, 90);
         _lstControls.Size = new Size(288, 244);
-        _lstControls.BackColor = Color.FromArgb(11, 18, 32);
-        _lstControls.ForeColor = Color.FromArgb(230, 237, 247);
         _lstControls.BorderStyle = BorderStyle.FixedSingle;
+        _lstControls.ApplyTheme();
 
         _btnAddBtn.Text = "＋ Кнопка";
         _btnAddBtn.Location = new Point(240, 342);

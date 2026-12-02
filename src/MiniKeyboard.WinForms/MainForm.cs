@@ -95,11 +95,11 @@ public partial class MainForm : Form
     private Label _ovTitle = null!;
     private Panel _createPanel = null!;
     private TextBox _txtName = null!;
-    private ListBox _lstTpl = null!;
+    private ThemedListBox _lstTpl = null!;
     private Label _ovMsg = null!;
     private TextBox _ovFlash = null!;
     private Panel _historyPanel = null!;
-    private ListBox _lstHistory = null!;
+    private ThemedListBox _lstHistory = null!;
     private FlatButton _btnLoadSnap = null!;
     private FlatButton _btnPrimary = null!;
     private FlatButton _btnDanger = null!;
@@ -858,7 +858,8 @@ public partial class MainForm : Form
         _txtName.TextChanged += (_, _) => { if (!_syncing) _vm.NewProjectName = _txtName.Text; };
         var lblTpl = new Label { Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
         T(lblTpl, "Шаблон устройства (можно без шаблона)");
-        _lstTpl = new ListBox { Height = 130, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
+        _lstTpl = new ThemedListBox { Height = 130, Font = Font, BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
+        _lstTpl.ApplyTheme();
         _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
         // MK-15: редактор шаблонов устройств
         var btnTplEditor = new Button
@@ -906,7 +907,8 @@ public partial class MainForm : Form
 
         // --- история снапшотов ---
         _historyPanel = new Panel { Visible = false, BackColor = Color.Transparent };
-        _lstHistory = new ListBox { Height = 170, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Display" };
+        _lstHistory = new ThemedListBox { Height = 170, Font = Font, BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Display" };
+        _lstHistory.ApplyTheme();
         _btnLoadSnap = new FlatButton { Style = FlatButton.Variant.Default, Height = 30, Width = 110 };
         T(_btnLoadSnap, "Загрузить");
         _btnLoadSnap.Click += (_, _) =>
@@ -1468,10 +1470,8 @@ public partial class MainForm : Form
         _deviceCombo.ForeColor = _themeUi.Get("B.Text");
         _txtName.BackColor = _themeUi.Get("B.Input");
         _txtName.ForeColor = _themeUi.Get("B.Text");
-        _lstTpl.BackColor = _themeUi.Get("B.Input");
-        _lstTpl.ForeColor = _themeUi.Get("B.Text");
-        _lstHistory.BackColor = _themeUi.Get("B.Input");
-        _lstHistory.ForeColor = _themeUi.Get("B.Text");
+        _lstTpl.ApplyTheme();
+        _lstHistory.ApplyTheme();
         _ovFlash.BackColor = _themeUi.Get("B.Input");
         _ovFlash.ForeColor = _themeUi.Get("B.Text");
 
