@@ -121,7 +121,7 @@ public static class Storage
                 }
                 catch (Exception ex)
                 {
-                    Log($"ОШИБКА чтения {Path.GetFileName(file)}: {ex.Message}");
+                    Log($"ОШИБКА чтения {Path.GetFileName(file)}: {ex.Message}", LogLevel.Error);
                     Quarantine(file); // MK-05: битый файл не теряем, убираем из выдачи
                 }
             }
@@ -146,7 +146,7 @@ public static class Storage
             }
             catch (Exception ex)
             {
-                Log($"ОШИБКА чтения проекта {name}: {ex.Message}");
+                Log($"ОШИБКА чтения проекта {name}: {ex.Message}", LogLevel.Error);
                 Quarantine(path);
                 return null;
             }
@@ -185,7 +185,7 @@ public static class Storage
             }
             catch (Exception ex)
             {
-                Log($"ОШИБКА сохранения «{project.Name}»: {ex.Message}");
+                Log($"ОШИБКА сохранения «{project.Name}»: {ex.Message}", LogLevel.Error);
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* мусор не критичен */ }
                 return;
             }
@@ -469,13 +469,24 @@ public static class Storage
         return list;
     }
 
-    // ---------- Лог ----------
+    // ---------- Лог (MK-23: уровни + фоновая запись) ----------
 
     private static readonly List<string> RecentLines = new();
 
-    public static void Log(string line)
+    /// <summary>Уровень записи лога (MK-23).</summary>
+    public enum LogLevel { Info, Warn, Error }
+
+    public static void Log(string line) => Log(line, LogLevel.Info);
+
+    public static void Log(string line, LogLevel level)
     {
-        var text = $"{DateTime.Now:HH:mm:ss}  {line}";
+        string prefix = level switch
+        {
+            LogLevel.Warn => "WARN: ",
+            LogLevel.Error => "ERROR: ",
+            _ => "",
+        };
+        var text = $"{DateTime.Now:HH:mm:ss}  {prefix}{line}";
         LogChannel.Writer.TryWrite(text); // фоновый потребитель пишет на диск (MK-05)
         lock (RecentLines)
         {
