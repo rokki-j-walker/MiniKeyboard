@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Version>0.1.0</Version>
+    <AssemblyTitle>MiniKeyboard</AssemblyTitle>
+    <Product>MiniKeyboard</Product>
+    <Company>MiniKeyboard</Company>
+    <Description>Конструктор и прошивальщик USB-клавиатур (макропадов) — WinForms</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MiniKeyboard.Core\MiniKeyboard.Core.csproj" />
+  </ItemGroup>
+
+</Project>

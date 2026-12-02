@@ -1,0 +1,772 @@
+using System.Runtime.InteropServices;
+using System.Windows.Input;
+using MiniKeyboard.Models;
+using MiniKeyboard.Services;
+using MiniKeyboard.ViewModels;
+using MiniKeyboard.WinForms.Ui;
+
+namespace MiniKeyboard.WinForms;
+
+/// <summary>
+/// Главное окно WinForms: кастомный заголовок, 3 колонки, подвал, оверлей-хост,
+/// таймер устройства, Raw Input. Вёрстка — ручной OnResize (фиксированные колонки
+/// 190 / * / 600 как в WPF-эталоне).
+/// </summary>
+public partial class MainForm : Form
+{
+    private const int HeaderH = 48;
+    private const int FooterH = 52;
+    private const int LeftW = 190;
+    private const int RightW = 600;
+
+    private readonly ThemeService _theme;
+    private readonly WinFormsThemeService _themeUi;
+    private readonly WinFormsUiDispatcher _dispatcher;
+    private readonly MainViewModel _vm;
+    private readonly System.Windows.Forms.Timer _timer;
+
+    // шапка
+    private Panel _header = null!;
+    private Label _lblTitle = null!;
+    private Label _lblVersion = null!;
+    private ComboBox _deviceCombo = null!;
+    private FlatButton _btnRefresh = null!;
+    private Panel _statusDot = null!;
+    private Label _deviceText = null!;
+    private FlatButton _btnLang = null!;
+    private FlatButton _btnTheme = null!;
+    private FlatButton _btnMin = null!;
+    private FlatButton _btnMax = null!;
+    private FlatButton _btnClose = null!;
+
+    // колонки
+    private Panel _left = null!;
+    private Panel _center = null!;
+    private Panel _right = null!;
+
+    // подвал
+    private Panel _footer = null!;
+    private Label _status = null!;
+
+    // оверлей
+    private Panel _overlay = null!;
+    private Panel _card = null!;
+    private Label _ovTitle = null!;
+    private Panel _createPanel = null!;
+    private TextBox _txtName = null!;
+    private ListBox _lstTpl = null!;
+    private Label _ovMsg = null!;
+    private TextBox _ovFlash = null!;
+    private Panel _historyPanel = null!;
+    private ListBox _lstHistory = null!;
+    private FlatButton _btnLoadSnap = null!;
+    private FlatButton _btnPrimary = null!;
+    private FlatButton _btnDanger = null!;
+    private FlatButton _btnCancel = null!;
+
+    // шрифты (общие, освобождаются при закрытии)
+    private readonly Font _fontTitle = new("Segoe UI", 13.5f, FontStyle.Bold);
+    private readonly Font _fontSection = new("Segoe UI", 11.25f, FontStyle.Bold);
+    private readonly Font _fontCaption = new("Segoe UI", 8.25f);
+
+    private readonly List<(Control Ctrl, string? Back, string? Fore)> _themed = new();
+    private readonly List<(Button Btn, ICommand Cmd)> _bindings = new();
+    private readonly ToolTip _tip = new() { InitialDelay = 400, AutoPopDelay = 8000 };
+    private bool _syncing;
+
+    public MainForm()
+    {
+        _theme = new ThemeService();
+        _themeUi = new WinFormsThemeService(_theme);
+        WinFormsThemeService.Current = _themeUi; // до создания FlatButton
+        _dispatcher = new WinFormsUiDispatcher(this);
+        _vm = new MainViewModel(_dispatcher, _theme);
+
+        // ---- свойства окна ----
+        Text = "MiniKeyboard 0.1.0";
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(1120, 720);
+        Size = new Size(1280, 800);
+        KeyPreview = true;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 9.75f);
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+
+        BuildHeader();
+        BuildBody();
+        BuildFooter();
+        BuildOverlay();
+        LayoutParts();
+
+        // ---- события VM ----
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        _vm.RequestClose += Close;
+        _vm.RequestExport += ExportDialog;
+        _vm.RequestImport += ImportDialog;
+        RelayCommand.RequerySuggested += OnRequery;
+        LangService.Changed += ApplyLanguage;
+        _theme.Changed += ApplyTheme;
+
+        _deviceCombo.DataSource = _vm.Devices;
+        _deviceCombo.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            if (_deviceCombo.SelectedItem is DeviceService.DeviceCandidate c) _vm.SelectedDevice = c;
+        };
+
+        // ---- таймер устройства ----
+        _timer = new System.Windows.Forms.Timer { Interval = 1500 };
+        _timer.Tick += (_, _) => _vm.TickDevice();
+        _timer.Start();
+        _vm.TickDevice();
+
+        ApplyTheme();
+        ApplyLanguage();
+    }
+
+    // ================= Построение UI =================
+
+    private void BuildHeader()
+    {
+        _header = new Panel { Height = HeaderH, BackColor = _themeUi.Get("B.TitleBar") };
+
+        _lblTitle = new Label
+        {
+            Text = "⌨ MiniKeyboard",
+            Font = _fontTitle,
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = Color.Transparent,
+        };
+        _lblVersion = new Label
+        {
+            Text = "0.1.0",
+            Font = _fontCaption,
+            AutoSize = true,
+            ForeColor = _themeUi.Get("B.TextSecondary"),
+            BackColor = Color.Transparent,
+        };
+
+        _deviceCombo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 170,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _themeUi.Get("B.Input"),
+            ForeColor = _themeUi.Get("B.Text"),
+            Font = Font,
+            DisplayMember = "Label",
+        };
+
+        _btnRefresh = new FlatButton { Style = FlatButton.Variant.Default, Width = 32, Height = 32, Text = "↻", CornerRadius = 6 };
+        Bind(_btnRefresh, _vm.RefreshDevicesCommand);
+        _tip.SetToolTip(_btnRefresh, "Пересканировать устройства");
+
+        _statusDot = new Panel { Size = new Size(8, 8) };
+        _statusDot.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var b = new SolidBrush(_vm.DeviceOk ? _themeUi.Get("B.Success") : _themeUi.Get("B.Danger"));
+            e.Graphics.FillEllipse(b, 0, 0, 7, 7);
+        };
+
+        _deviceText = new Label
+        {
+            Text = _vm.DeviceText,
+            AutoSize = false,
+            Width = 250,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = _themeUi.Get("B.Text"),
+            BackColor = Color.Transparent,
+            Font = Font,
+        };
+
+        _btnLang = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 32, Text = _vm.LangButtonText, Font = new Font("Segoe UI", 8f) };
+        Bind(_btnLang, _vm.LangCommand);
+        _tip.SetToolTip(_btnLang, "Язык интерфейса (RU / EN)");
+
+        _btnTheme = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 32, Text = "◐", Font = new Font("Segoe UI", 10f) };
+        Bind(_btnTheme, _vm.ThemeCommand);
+        _tip.SetToolTip(_btnTheme, "Тёмная / светлая тема");
+
+        _btnMin = new FlatButton { Style = FlatButton.Variant.TitleBar, Width = 46, Height = HeaderH, Text = "─" };
+        _btnMin.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _tip.SetToolTip(_btnMin, "Свернуть");
+
+        _btnMax = new FlatButton { Style = FlatButton.Variant.TitleBar, Width = 46, Height = HeaderH, Text = "□" };
+        _btnMax.Click += (_, _) => ToggleMaximize();
+        _tip.SetToolTip(_btnMax, "Развернуть / восстановить");
+
+        _btnClose = new FlatButton { Style = FlatButton.Variant.TitleBarClose, Width = 46, Height = HeaderH, Text = "✕" };
+        _btnClose.Click += (_, _) => Close();
+        _tip.SetToolTip(_btnClose, "Закрыть");
+
+        _header.Controls.AddRange(new Control[]
+        {
+            _lblTitle, _lblVersion, _deviceCombo, _btnRefresh, _statusDot, _deviceText,
+            _btnLang, _btnTheme, _btnMin, _btnMax, _btnClose,
+        });
+
+        // перетаскивание заголовка + двойной клик = максимизация
+        _header.MouseDown += Header_MouseDown;
+        _header.MouseDoubleClick += (_, _) => ToggleMaximize();
+
+        Controls.Add(_header);
+    }
+
+    private void BuildBody()
+    {
+        _left = new Panel { BackColor = _themeUi.Get("B.WindowBg"), Padding = new Padding(12, 12, 0, 12) };
+        _center = new Panel { BackColor = _themeUi.Get("B.WindowBg"), Padding = new Padding(12) };
+        _right = new Panel { BackColor = _themeUi.Get("B.WindowBg"), Padding = new Padding(0, 12, 12, 12) };
+
+        Controls.Add(_left);
+        Controls.Add(_center);
+        Controls.Add(_right);
+    }
+
+    private void BuildFooter()
+    {
+        _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
+        _status = new Label
+        {
+            Text = _vm.StatusLine,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleRight,
+            ForeColor = _themeUi.Get("B.TextSecondary"),
+            BackColor = Color.Transparent,
+            Font = _fontCaption,
+            AutoEllipsis = true,
+        };
+        _footer.Controls.Add(_status);
+        Controls.Add(_footer);
+    }
+
+    private void BuildOverlay()
+    {
+        _overlay = new Panel { Visible = false, BackColor = Color.FromArgb(204, 7, 12, 22) };
+
+        _card = new Panel { BackColor = _themeUi.Get("B.Surface"), Padding = new Padding(22) };
+
+        _ovTitle = new Label { Font = _fontSection, AutoSize = true, ForeColor = _themeUi.Get("B.Text"), BackColor = Color.Transparent };
+
+        // --- форма создания проекта ---
+        _createPanel = new Panel { Visible = false, BackColor = Color.Transparent };
+        var lblName = new Label { Text = "Имя проекта", Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        _txtName = new TextBox { Height = 30, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle };
+        _txtName.TextChanged += (_, _) => { if (!_syncing) _vm.NewProjectName = _txtName.Text; };
+        var lblTpl = new Label { Text = "Шаблон устройства (можно без шаблона)", Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
+        _lstTpl = new ListBox { Height = 130, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
+        _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
+        _createPanel.Controls.AddRange(new Control[] { lblName, _txtName, lblTpl, _lstTpl });
+
+        // --- текстовые оверлеи (удаление/закрытие) ---
+        _ovMsg = new Label { Visible = false, Font = Font, ForeColor = _themeUi.Get("B.Text"), BackColor = Color.Transparent, AutoSize = false };
+
+        // --- план заливки ---
+        _ovFlash = new TextBox
+        {
+            Visible = false,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = _themeUi.Get("B.Input"),
+            ForeColor = _themeUi.Get("B.Text"),
+            Font = _fontCaption,
+        };
+
+        // --- история снапшотов ---
+        _historyPanel = new Panel { Visible = false, BackColor = Color.Transparent };
+        _lstHistory = new ListBox { Height = 170, Font = Font, BackColor = _themeUi.Get("B.Input"), ForeColor = _themeUi.Get("B.Text"), BorderStyle = BorderStyle.FixedSingle, DisplayMember = "WhenText" };
+        _btnLoadSnap = new FlatButton { Style = FlatButton.Variant.Default, Text = "Загрузить", Height = 30, Width = 110 };
+        _btnLoadSnap.Click += (_, _) =>
+        {
+            if (_lstHistory.SelectedItem is SnapshotItemVM s)
+                if (_vm.LoadSnapshotCommand.CanExecute(s.Path)) _vm.LoadSnapshotCommand.Execute(s.Path);
+        };
+        _historyPanel.Controls.AddRange(new Control[] { _lstHistory, _btnLoadSnap });
+
+        // --- кнопки ---
+        _btnPrimary = new FlatButton { Style = FlatButton.Variant.Primary, Height = 34, Width = 150 };
+        Bind(_btnPrimary, _vm.ConfirmPrimaryCommand);
+        _btnDanger = new FlatButton { Style = FlatButton.Variant.Danger, Height = 34, Width = 160, Visible = false };
+        Bind(_btnDanger, _vm.ConfirmDangerCommand);
+        _btnCancel = new FlatButton { Style = FlatButton.Variant.Ghost, Text = "Отмена", Height = 34, Width = 90 };
+        Bind(_btnCancel, _vm.CancelOverlayCommand);
+
+        _card.Controls.AddRange(new Control[]
+        {
+            _ovTitle, _createPanel, _ovMsg, _ovFlash, _historyPanel,
+            _btnLoadSnap, _btnPrimary, _btnDanger, _btnCancel,
+        });
+
+        _overlay.Controls.Add(_card);
+        Controls.Add(_overlay);
+    }
+
+    private void Bind(Button btn, ICommand cmd)
+    {
+        _bindings.Add((btn, cmd));
+        btn.Enabled = cmd.CanExecute(null);
+        btn.Click += (_, _) => { if (cmd.CanExecute(null)) cmd.Execute(null); };
+    }
+
+    // ================= Раскладка =================
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (_header is null) return;
+        LayoutParts();
+    }
+
+    private void LayoutParts()
+    {
+        int w = ClientSize.Width, h = ClientSize.Height;
+
+        _header.SetBounds(0, 0, w, HeaderH);
+        _footer.SetBounds(0, h - FooterH, w, FooterH);
+
+        int bodyTop = HeaderH;
+        int bodyH = h - HeaderH - FooterH;
+        _left.SetBounds(0, bodyTop, LeftW, bodyH);
+        _right.SetBounds(w - RightW, bodyTop, RightW, bodyH);
+        _center.SetBounds(LeftW, bodyTop, w - LeftW - RightW, bodyH);
+
+        _overlay.SetBounds(0, 0, w, h);
+
+        LayoutHeader(w);
+        LayoutFooter(w);
+        LayoutOverlay();
+    }
+
+    private void LayoutHeader(int w)
+    {
+        // слева: логотип + версия
+        _lblTitle.Location = new Point(14, (HeaderH - _lblTitle.Height) / 2);
+        _lblVersion.Location = new Point(_lblTitle.Right + 8, HeaderH - _lblVersion.Height - 8);
+
+        // справа налево: [─][□][✕] [◐][RU] [● текст] [↻] [комбо]
+        int x = w;
+        x -= _btnClose.Width; _btnClose.Location = new Point(x, 0);
+        x -= _btnMax.Width; _btnMax.Location = new Point(x, 0);
+        x -= _btnMin.Width; _btnMin.Location = new Point(x, 0);
+        x -= 10 + _btnTheme.Width; _btnTheme.Location = new Point(x, (HeaderH - _btnTheme.Height) / 2);
+        x -= 6 + _btnLang.Width; _btnLang.Location = new Point(x, (HeaderH - _btnLang.Height) / 2);
+        x -= 12 + _deviceText.Width; _deviceText.Location = new Point(x, (HeaderH - _deviceText.Height) / 2);
+        x -= 8 + _statusDot.Width; _statusDot.Location = new Point(x, (HeaderH - 8) / 2);
+        x -= 8 + _btnRefresh.Width; _btnRefresh.Location = new Point(x, (HeaderH - _btnRefresh.Height) / 2);
+        x -= 8 + _deviceCombo.Width; _deviceCombo.Location = new Point(x, (HeaderH - 32) / 2);
+    }
+
+    private void LayoutFooter(int w)
+    {
+        _status.SetBounds(12, 0, w - 24, FooterH);
+    }
+
+    private void LayoutOverlay()
+    {
+        if (_overlay is null || !_overlay.Visible) return;
+
+        int pad = 22;
+        int cardW = 440;
+        _card.Size = new Size(cardW, _card.Height);
+
+        int y = pad;
+        _ovTitle.Location = new Point(pad, y);
+        y += _ovTitle.Height + 12;
+
+        // тело
+        int bodyH = 0;
+        if (_createPanel.Visible)
+        {
+            _createPanel.SetBounds(pad, y, cardW - 2 * pad, 240);
+            int cy = 0;
+            foreach (Control c in _createPanel.Controls)
+            {
+                c.SetBounds(0, cy, _createPanel.Width, c is TextBox ? 30 : c is ListBox ? 130 : c.Height);
+                cy += c.Height + (c is TextBox ? 8 : 6);
+            }
+            bodyH = cy;
+        }
+        else if (_ovMsg.Visible)
+        {
+            _ovMsg.SetBounds(pad, y, cardW - 2 * pad, 60);
+            bodyH = 60;
+        }
+        else if (_ovFlash.Visible)
+        {
+            _ovFlash.SetBounds(pad, y, cardW - 2 * pad, 260);
+            bodyH = 260;
+        }
+        else if (_historyPanel.Visible)
+        {
+            _historyPanel.SetBounds(pad, y, cardW - 2 * pad, 210);
+            _lstHistory.SetBounds(0, 0, _historyPanel.Width, 170);
+            _btnLoadSnap.Location = new Point(0, 178);
+            bodyH = 210;
+        }
+
+        y += bodyH + 18;
+
+        // кнопки справа
+        int bx = cardW - pad;
+        bx -= _btnCancel.Width; _btnCancel.Location = new Point(bx, y);
+        if (_btnDanger.Visible) { bx -= 8 + _btnDanger.Width; _btnDanger.Location = new Point(bx, y); }
+        bx -= 8 + _btnPrimary.Width; _btnPrimary.Location = new Point(bx, y);
+        y += 34 + pad;
+
+        _card.Height = y;
+        _card.Location = new Point((_overlay.Width - cardW) / 2, Math.Max(0, (_overlay.Height - _card.Height) / 2));
+    }
+
+    // ================= Взаимодействие с VM =================
+
+    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.StatusLine):
+                _status.Text = _vm.StatusLine;
+                break;
+            case nameof(MainViewModel.DeviceText):
+                _deviceText.Text = _vm.DeviceText;
+                break;
+            case nameof(MainViewModel.DeviceOk):
+                _statusDot.Invalidate();
+                break;
+            case nameof(MainViewModel.LangButtonText):
+                _btnLang.Text = _vm.LangButtonText;
+                break;
+            case nameof(MainViewModel.SelectedDevice):
+                _syncing = true;
+                try { _deviceCombo.SelectedItem = _vm.SelectedDevice; }
+                finally { _syncing = false; }
+                break;
+            case nameof(MainViewModel.OverlayVisible):
+            case nameof(MainViewModel.OverlayTitle):
+            case nameof(MainViewModel.OverlayPrimaryText):
+            case nameof(MainViewModel.OverlayDangerText):
+            case nameof(MainViewModel.ShowDangerButton):
+            case nameof(MainViewModel.ShowCreateForm):
+            case nameof(MainViewModel.ShowDeleteText):
+            case nameof(MainViewModel.ShowCloseText):
+            case nameof(MainViewModel.ShowFlashText):
+            case nameof(MainViewModel.ShowHistory):
+                UpdateOverlay();
+                break;
+        }
+    }
+
+    private void UpdateOverlay()
+    {
+        bool show = _vm.OverlayVisible;
+        _overlay.Visible = show;
+        if (!show) return;
+        _overlay.BringToFront();
+
+        _ovTitle.Text = _vm.OverlayTitle;
+        _createPanel.Visible = _vm.ShowCreateForm;
+        _ovMsg.Visible = _vm.ShowDeleteText || _vm.ShowCloseText;
+        _ovMsg.Text = _vm.ShowDeleteText ? _vm.OverlayDeleteText : _vm.ShowCloseText ? _vm.OverlayCloseText : "";
+        _ovFlash.Visible = _vm.ShowFlashText;
+        if (_vm.ShowFlashText) _ovFlash.Text = _vm.OverlayFlashText;
+        _historyPanel.Visible = _vm.ShowHistory;
+        if (_vm.ShowHistory)
+        {
+            _syncing = true;
+            try
+            {
+                _lstHistory.Items.Clear();
+                foreach (var s in _vm.SnapshotItems) _lstHistory.Items.Add(s);
+                if (_lstHistory.Items.Count > 0) _lstHistory.SelectedIndex = 0;
+            }
+            finally { _syncing = false; }
+        }
+        if (_vm.ShowCreateForm)
+        {
+            _syncing = true;
+            try
+            {
+                _txtName.Text = _vm.NewProjectName;
+                _lstTpl.Items.Clear();
+                foreach (var t in _vm.NewTemplates) _lstTpl.Items.Add(t);
+                if (_vm.SelectedNewTemplate is not null) _lstTpl.SelectedItem = _vm.SelectedNewTemplate;
+            }
+            finally { _syncing = false; }
+        }
+
+        _btnPrimary.Text = _vm.OverlayPrimaryText;
+        _btnDanger.Visible = _vm.ShowDangerButton;
+        _btnDanger.Text = _vm.OverlayDangerText;
+
+        OnRequery(this, EventArgs.Empty);
+        LayoutOverlay();
+        _btnPrimary.Focus();
+    }
+
+    private void OnRequery(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        foreach (var (btn, cmd) in _bindings) btn.Enabled = cmd.CanExecute(null);
+    }
+
+    // ================= Тема / язык =================
+
+    private void ApplyTheme()
+    {
+        if (IsDisposed) return;
+
+        BackColor = _themeUi.Get("B.WindowBg");
+        ForeColor = _themeUi.Get("B.Text");
+        _header.BackColor = _themeUi.Get("B.TitleBar");
+        _footer.BackColor = _themeUi.Get("B.TitleBar");
+        _left.BackColor = _themeUi.Get("B.WindowBg");
+        _center.BackColor = _themeUi.Get("B.WindowBg");
+        _right.BackColor = _themeUi.Get("B.WindowBg");
+        _card.BackColor = _themeUi.Get("B.Surface");
+
+        _lblTitle.ForeColor = _themeUi.Get("B.Text");
+        _lblVersion.ForeColor = _themeUi.Get("B.TextSecondary");
+        _deviceText.ForeColor = _themeUi.Get("B.Text");
+        _status.ForeColor = _themeUi.Get("B.TextSecondary");
+        _ovTitle.ForeColor = _themeUi.Get("B.Text");
+        _ovMsg.ForeColor = _themeUi.Get("B.Text");
+
+        _deviceCombo.BackColor = _themeUi.Get("B.Input");
+        _deviceCombo.ForeColor = _themeUi.Get("B.Text");
+        _txtName.BackColor = _themeUi.Get("B.Input");
+        _txtName.ForeColor = _themeUi.Get("B.Text");
+        _lstTpl.BackColor = _themeUi.Get("B.Input");
+        _lstTpl.ForeColor = _themeUi.Get("B.Text");
+        _lstHistory.BackColor = _themeUi.Get("B.Input");
+        _lstHistory.ForeColor = _themeUi.Get("B.Text");
+        _ovFlash.BackColor = _themeUi.Get("B.Input");
+        _ovFlash.ForeColor = _themeUi.Get("B.Text");
+
+        _statusDot.Invalidate();
+        _themeUi.NotifyApplied(); // перерисовать FlatButton
+
+        foreach (var (ctrl, back, fore) in _themed)
+        {
+            if (back is not null) ctrl.BackColor = _themeUi.Get(back);
+            if (fore is not null) ctrl.ForeColor = _themeUi.Get(fore);
+            ctrl.Invalidate();
+        }
+    }
+
+    private void ApplyLanguage()
+    {
+        if (IsDisposed) return;
+        _btnLang.Text = _vm.LangButtonText;
+        _status.Text = _vm.StatusLine;
+        _deviceText.Text = _vm.DeviceText;
+    }
+
+    // ================= Окно: перетаскивание, ресайз, максимизация =================
+
+    private void Header_MouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        if (WindowState != FormWindowState.Normal) return;
+        ReleaseCapture();
+        SendMessage(Handle, 0x0112, (IntPtr)0xA001, IntPtr.Zero); // WM_NCLBUTTONDOWN, HTCAPTION
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == FormWindowState.Maximized
+            ? FormWindowState.Normal
+            : FormWindowState.Maximized;
+    }
+
+    // ===== максимизация по рабочей области (не залезать под панель задач) =====
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMinMaxInfo
+    {
+        public NativePoint ptReserved;
+        public NativePoint ptMaxSize;
+        public NativePoint ptMaxPosition;
+        public NativePoint ptMinTrackSize;
+        public NativePoint ptMaxTrackSize;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_GETMINMAXINFO = 0x0024;
+        const int WM_NCHITTEST = 0x0084;
+        const int WM_INPUT = 0x00FF;
+
+        if (m.Msg == WM_INPUT)
+        {
+            _vm.OnRawInput(m.LParam);
+        }
+        else if (m.Msg == WM_GETMINMAXINFO)
+        {
+            var mmi = Marshal.PtrToStructure<NativeMinMaxInfo>(m.LParam);
+            IntPtr monitor = MonitorFromWindow(Handle, 0x00000002); // MONITOR_DEFAULTTONEAREST
+            if (monitor != IntPtr.Zero)
+            {
+                var mi = new NativeMonitorInfo { cbSize = Marshal.SizeOf<NativeMonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref mi))
+                {
+                    mmi.ptMaxPosition.X = mi.rcWork.Left;
+                    mmi.ptMaxPosition.Y = mi.rcWork.Top;
+                    mmi.ptMaxSize.X = mi.rcWork.Right - mi.rcWork.Left;
+                    mmi.ptMaxSize.Y = mi.rcWork.Bottom - mi.rcWork.Top;
+                    Marshal.StructureToPtr(mmi, m.LParam, false);
+                }
+            }
+        }
+        else if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+        {
+            base.WndProc(ref m);
+            if ((long)m.Result == 1) // HTCLIENT → границы = ресайз
+            {
+                int border = Math.Max(4, 6 * DeviceDpi / 96);
+                Point p = PointToClient(new Point(
+                    (short)(m.LParam.ToInt32() & 0xFFFF),
+                    (short)((m.LParam.ToInt32() >> 16) & 0xFFFF)));
+                bool left = p.X <= border, right = p.X >= Width - border;
+                bool top = p.Y <= border, bottom = p.Y >= Height - border;
+                if (top && left) m.Result = (IntPtr)13;        // HTTOPLEFT
+                else if (top && right) m.Result = (IntPtr)14;  // HTTOPRIGHT
+                else if (bottom && left) m.Result = (IntPtr)16; // HTBOTTOMLEFT
+                else if (bottom && right) m.Result = (IntPtr)17; // HTBOTTOMRIGHT
+                else if (top) m.Result = (IntPtr)12;           // HTTOP
+                else if (bottom) m.Result = (IntPtr)15;        // HTBOTTOM
+                else if (left) m.Result = (IntPtr)10;          // HTLEFT
+                else if (right) m.Result = (IntPtr)11;         // HTRIGHT
+            }
+            return;
+        }
+
+        base.WndProc(ref m);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left; public int Top; public int Right; public int Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMonitorInfo
+    {
+        public int cbSize;
+        public NativeRect rcMonitor;
+        public NativeRect rcWork;
+        public int dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref NativeMonitorInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    // ================= Клавиатура =================
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        bool ctrl = (keyData & Keys.Control) != 0;
+        bool shift = (keyData & Keys.Shift) != 0;
+        Keys key = keyData & Keys.KeyCode;
+
+        // не мешать TextBox (копирование/вставка/отмена текста)
+        bool inTextBox = ActiveControl is TextBox || (ActiveControl is Panel p && p.GetChildAtPoint(p.PointToClient(Cursor.Position)) is TextBox);
+
+        if (key == Keys.Delete && !inTextBox)
+        {
+            if (_vm.DeleteSelectedControl()) return true;
+        }
+        else if (ctrl && !shift && key == Keys.Z)
+        {
+            if (_vm.UndoCommand.CanExecute(null)) { _vm.UndoCommand.Execute(null); return true; }
+        }
+        else if (ctrl && (key == Keys.Y || (shift && key == Keys.Z)))
+        {
+            if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
+        }
+        else if (ctrl && !shift && key == Keys.C && !inTextBox)
+        {
+            if (_vm.CopyCommand.CanExecute(null)) { _vm.CopyCommand.Execute(null); return true; }
+        }
+        else if (ctrl && !shift && key == Keys.X && !inTextBox)
+        {
+            if (_vm.CutCommand.CanExecute(null)) { _vm.CutCommand.Execute(null); return true; }
+        }
+        else if (ctrl && !shift && key == Keys.V && !inTextBox)
+        {
+            if (_vm.PasteCommand.CanExecute(null)) { _vm.PasteCommand.Execute(null); return true; }
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    // ================= Диалоги =================
+
+    private void ExportDialog()
+    {
+        if (_vm.CurrentProjectName is null) return;
+        using var dlg = new SaveFileDialog
+        {
+            FileName = _vm.CurrentProjectName,
+            Filter = "Проект MiniKeyboard (*.json)|*.json|Все файлы (*.*)|*.*",
+            DefaultExt = "json",
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK) _vm.ExportCurrent(dlg.FileName);
+    }
+
+    private void ImportDialog()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Filter = "Проект MiniKeyboard (*.json)|*.json|Все файлы (*.*)|*.*",
+            DefaultExt = "json",
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK) _vm.ImportFrom(dlg.FileName);
+    }
+
+    // ================= Закрытие =================
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!_vm.CloseApproved && !_vm.TryClose())
+        {
+            e.Cancel = true; // VM показал оверлей подтверждения
+            return;
+        }
+        base.OnFormClosing(e);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        _vm.InitObserver(Handle); // Raw Input: наблюдение за нажатиями макропада
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _timer.Stop();
+        _timer.Dispose();
+        _tip.Dispose();
+        RelayCommand.RequerySuggested -= OnRequery;
+        LangService.Changed -= ApplyLanguage;
+        _theme.Changed -= ApplyTheme;
+        _fontTitle.Dispose();
+        _fontSection.Dispose();
+        _fontCaption.Dispose();
+        base.OnFormClosed(e);
+    }
+}
