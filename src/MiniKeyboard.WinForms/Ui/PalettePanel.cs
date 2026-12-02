@@ -17,6 +17,7 @@ public sealed class PalettePanel : Panel
     private int _hover = -1;
     private Point _dragStart;
     private bool _dragPending;
+    private int _scrollY; // MK-09.3: вертикальный скролл (mini16 = 25 плиток)
 
     /// <summary>Двойной клик по плитке → добавить элемент (id из Def.Id).</summary>
     public event Action<string>? TileDoubleClicked;
@@ -29,12 +30,34 @@ public sealed class PalettePanel : Panel
         AllowDrop = true;
     }
 
+    /// <summary>Общая высота содержимого (для проверки «есть куда скроллить»).</summary>
+    private int ContentHeight
+    {
+        get
+        {
+            if (_items.Count == 0) return 0;
+            int perRow = Math.Max(1, (Width - 4) / (Tile + Gap));
+            int rows = (_items.Count + perRow - 1) / perRow;
+            return 4 + rows * (Tile + Gap);
+        }
+    }
+
+    private int MaxScroll => Math.Max(0, ContentHeight - Height);
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        int next = Math.Clamp(_scrollY - e.Delta / 3, 0, MaxScroll);
+        if (next != _scrollY) { _scrollY = next; Invalidate(); }
+    }
+
     public void SetItems(IReadOnlyList<PaletteItemVM> items)
     {
         // отписаться от старых
         foreach (var old in _items) old.PropertyChanged -= OnItemChanged;
         _items = items;
         foreach (var it in _items) it.PropertyChanged += OnItemChanged;
+        _scrollY = 0; // новый набор — начинаем сверху
         Invalidate();
     }
 
@@ -49,13 +72,17 @@ public sealed class PalettePanel : Panel
     {
         int perRow = Math.Max(1, (Width - 4) / (Tile + Gap));
         int col = index % perRow, row = index / perRow;
-        return new Rectangle(2 + col * (Tile + Gap), 2 + row * (Tile + Gap), Tile, Tile);
+        return new Rectangle(2 + col * (Tile + Gap), 2 + row * (Tile + Gap) - _scrollY, Tile, Tile);
     }
 
     private int TileAt(Point p)
     {
         for (int i = 0; i < _items.Count; i++)
-            if (TileRect(i).Contains(p)) return i;
+        {
+            var r = TileRect(i);
+            if (r.Bottom < 0 || r.Top > Height) continue; // скрыто скроллом — не хиттестим
+            if (r.Contains(p)) return i;
+        }
         return -1;
     }
 
@@ -70,6 +97,7 @@ public sealed class PalettePanel : Panel
         for (int i = 0; i < _items.Count; i++)
         {
             var r = TileRect(i);
+            if (r.Bottom < 0 || r.Top > Height) continue; // вне видимой области (скролл)
             var item = _items[i];
             float alpha = item.InField ? 0.4f : 1f;
 

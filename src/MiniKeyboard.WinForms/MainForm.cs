@@ -241,13 +241,14 @@ public partial class MainForm : Form
         {
             Text = _vm.DeviceText,
             AutoSize = false,
-            Width = 250,
+            Width = 160, // MK-10: только статус («Подключено»/«Не подключено»), без имени
             AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = _themeUi.Get("B.Text"),
             BackColor = Color.Transparent,
             Font = Font,
         };
+        _tip.SetToolTip(_deviceCombo, "Устройство (полное имя — в списке)"); // MK-10
 
         // язык — выпадающий список (в будущем можно добавить больше языков в langs/*.json)
         _langCombo = new ComboBox
@@ -431,6 +432,27 @@ public partial class MainForm : Form
         return lbl;
     }
 
+    /// <summary>
+    /// Заголовок секции в узкой колонке: если не влезает — ellipsis + тултип
+    /// с полным текстом (MK-09.4). Работает и после смены языка.
+    /// </summary>
+    private void FitSectionLabel(Label lbl, int w)
+    {
+        if (w <= 0) return;
+        if (lbl.AutoSize && lbl.PreferredSize.Width > w)
+        {
+            int h = lbl.Height;
+            lbl.AutoSize = false;
+            lbl.AutoEllipsis = true;
+            lbl.Height = h;
+        }
+        if (!lbl.AutoSize)
+        {
+            lbl.Width = w;
+            _tip.SetToolTip(lbl, lbl.Text); // полный текст по наведению
+        }
+    }
+
     private void RefreshProjects()
     {
         _syncing = true;
@@ -520,6 +542,17 @@ public partial class MainForm : Form
             foreach (var c in _layerChips) c.Invalidate();
         }
         finally { _syncing = false; }
+    }
+
+    private bool _badgeCompact; // MK-09.6: узкая строка → бейдж без текста
+
+    /// <summary>Бейдж «есть изменения»: полный текст, либо «●» при нехватке места (MK-09.6).</summary>
+    private void UpdateDirtyBadge(bool compact)
+    {
+        _badgeCompact = compact;
+        _dirtyBadge.Text = _vm.DirtyBadgeText == "" ? ""
+            : compact ? "●" : _vm.DirtyBadgeText;
+        _tip.SetToolTip(_dirtyBadge, compact ? LangService.T("● есть изменения") : "");
     }
 
     private void BuildRight()
@@ -766,7 +799,9 @@ public partial class MainForm : Form
         _card.Controls.AddRange(new Control[]
         {
             _ovTitle, _createPanel, _ovMsg, _ovFlash, _historyPanel,
-            _btnLoadSnap, _btnPrimary, _btnDanger, _btnCancel,
+            // MK-09.8: _btnLoadSnap ТОЛЬКО в _historyPanel — иначе WinForms reparent
+            // переносит её в _card и она видна поверх заголовка оверлея
+            _btnPrimary, _btnDanger, _btnCancel,
         });
 
         _overlay.Controls.Add(_card);
@@ -821,12 +856,12 @@ public partial class MainForm : Form
         if (w < 60 || h < 150) return;
 
         int y = 0;
-        // карточка назначения + сверка
-        int cardH = 230;
+        // карточка назначения + сверка — последовательная раскладка (MK-09.7:
+        // кнопка очистки больше не перекрывается «СВЕРКОЙ», высота = фактической)
+        int cardH;
         var card = _right.Controls.OfType<CardPanel>().FirstOrDefault();
         if (card is not null)
         {
-            card.SetBounds(0, y, w, cardH);
             int pad = 10, cx = pad, cw = w - pad * 2;
             int cy = 8;
             foreach (Control c in card.Controls)
@@ -834,27 +869,37 @@ public partial class MainForm : Form
                 if (ReferenceEquals(c, _assignTitle)) { c.Location = new Point(cx, cy); cy += c.Height + 4; }
                 else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
                 else if (ReferenceEquals(c, _assignAction)) { c.SetBounds(cx, cy, cw, 38); cy += 44; }
-                else if (ReferenceEquals(c, _btnClearAction)) { c.Location = new Point(cx, cy); }
-                else if (c is Panel obs) // карточка сверки
+                else if (ReferenceEquals(c, _btnClearAction)) { c.Location = new Point(cx, cy); cy += c.Height + 8; }
+                else if (c is Panel obs) // сверка: только если есть что показывать
                 {
-                    int obsH = 64;
-                    obs.SetBounds(cx, cy + 32, cw, obsH);
-                    _obsTitle.Location = new Point(6, 5);
-                    _obsLine.SetBounds(6, 22, obs.Width - 12, 14);
-                    _obsVerdict.SetBounds(6, 38, obs.Width - 12, 14);
+                    obs.Visible = _obsLine.Text.Length > 0 || _obsVerdict.Text.Length > 0;
+                    if (obs.Visible)
+                    {
+                        obs.SetBounds(cx, cy, cw, 52);
+                        _obsTitle.Location = new Point(6, 5);
+                        _obsLine.SetBounds(6, 21, obs.Width - 12, 14);
+                        _obsVerdict.SetBounds(6, 36, obs.Width - 12, 14);
+                        cy += 52 + 6;
+                    }
                 }
             }
+            cardH = cy + 8;
+            card.SetBounds(0, y, w, cardH);
             y += cardH + 8;
         }
+        else cardH = 0;
 
-        // категории
+        // категории — по ФАКТИЧЕСКОЙ высоте табов (MK-09.1: AutoSize + Padding ~47px,
+        // раньше отступ 30+6 жал каталог внутрь табов)
         int tx = 0;
+        int tabH = 30;
         foreach (var rb in _catTabs)
         {
             rb.Location = new Point(tx, y);
             tx += rb.PreferredSize.Width + 8;
+            tabH = Math.Max(tabH, Math.Max(rb.Height, rb.PreferredSize.Height));
         }
-        y += 30 + 6;
+        y += tabH + 6;
 
         // фильтр (только «Клавиши»)
         _keyFilter.Visible = _vm.KeysVisible;
@@ -879,17 +924,36 @@ public partial class MainForm : Form
         if (w < 60 || h < 120) return;
 
         int y = 0;
-        // строка слоёв
-        _lblLayer.Location = new Point(0, y + 5);
-        int x = _lblLayer.Right + 8;
+        // строка слоёв — адаптивная (MK-09.6): при 1120px центр ~330px,
+        // всё подряд не влезает; жмём по приоритету: чипы > кнопка > подпись > бейдж
+        int btnW = 130, chipGap = 6, chipW = 76;
+        bool showLayerLabel = true;
+        bool compactBadge = false;
+
+        int RowNeed(int cw, bool lbl, bool fullBadge)
+            => (lbl ? _lblLayer.Width + 8 : 0) + 3 * cw + 2 * chipGap + 8
+               + (fullBadge ? Math.Max(_dirtyBadge.Width, 70) : 14) + 8 + btnW;
+
+        if (RowNeed(chipW, showLayerLabel, true) > w) showLayerLabel = false;
+        if (RowNeed(chipW, showLayerLabel, true) > w) compactBadge = true;
+        if (RowNeed(60, showLayerLabel, compactBadge) > w) chipW = 60;
+        if (RowNeed(chipW, showLayerLabel, compactBadge) > w) compactBadge = false; // бейдж — первым под нож
+
+        _lblLayer.Visible = showLayerLabel;
+        if (showLayerLabel) _lblLayer.Location = new Point(0, y + 5);
+        int x = showLayerLabel ? _lblLayer.Right + 8 : 0;
         foreach (var chip in _layerChips)
         {
+            chip.Width = chipW;
             chip.Location = new Point(x, y);
-            x += chip.Width + 6;
+            x += chipW + chipGap;
         }
-        // кнопка — к правому краю, бейдж слева от неё
-        _btnClearLayer.Location = new Point(Math.Max(x, w - _btnClearLayer.Width), y);
-        _dirtyBadge.Location = new Point(Math.Max(x, _btnClearLayer.Left - 8 - _dirtyBadge.Width), y + 6);
+
+        // кнопка — всегда к правому краю; бейдж слева от неё (как в WPF)
+        _btnClearLayer.Location = new Point(Math.Max(x, w - btnW), y);
+        UpdateDirtyBadge(compactBadge);
+        int badgeRight = _btnClearLayer.Left - 10;
+        _dirtyBadge.Location = new Point(Math.Max(x, badgeRight - _dirtyBadge.Width), y + 6);
         y += 34 + 8;
 
         // строка сетки
@@ -913,6 +977,7 @@ public partial class MainForm : Form
 
         int y = 0;
         _lblProjects.Location = new Point(0, y); y += _lblProjects.Height + 6;
+        FitSectionLabel(_lblProjects, w); // MK-09.4
         _btnAddProj.Location = new Point(0, y);
         _btnDelProj.Location = new Point(40, y);
         y += 34 + 10;
@@ -923,6 +988,7 @@ public partial class MainForm : Form
         int hkY = h - hkH;
         _hotkeys.SetBounds(0, hkY, w, hkH);
         _hkTitle.Location = new Point(10, 8);
+        FitSectionLabel(_hkTitle, w - 20); // MK-09.4 (в EN HOTKEYS переносился на 2 строки)
         _hkText.SetBounds(10, 8 + _hkTitle.Height + 4, w - 20, hkH - _hkTitle.Height - 20);
 
         const int palH = 100;
@@ -930,6 +996,7 @@ public partial class MainForm : Form
         _palette.SetBounds(0, palTop, w, palH);
         int palLabelH = _lblPalette.Height;
         _lblPalette.Location = new Point(0, palTop - 6 - palLabelH);
+        FitSectionLabel(_lblPalette, w); // MK-09.4
 
         // паспорт — фиксирован над подписью палитры
         int ppH = 150;
@@ -948,6 +1015,7 @@ public partial class MainForm : Form
         int pad = 10;
         int w = _passport.ClientSize.Width;
         _ppTitle.Location = new Point(pad, 8);
+        FitSectionLabel(_ppTitle, w - pad * 2); // MK-09.4
         int y = 8 + _ppTitle.Height + 6;
         int rowH = 16;
 
@@ -1076,6 +1144,8 @@ public partial class MainForm : Form
                 _syncing = true;
                 try { _deviceCombo.SelectedItem = _vm.SelectedDevice; }
                 finally { _syncing = false; }
+                // MK-10: полное имя выбранного устройства — в тултипе
+                _tip.SetToolTip(_deviceCombo, _vm.SelectedDevice?.Label ?? "Устройство (полное имя — в списке)");
                 break;
             case nameof(MainViewModel.OverlayVisible):
             case nameof(MainViewModel.OverlayTitle):
@@ -1115,7 +1185,8 @@ public partial class MainForm : Form
                 SyncLayerChips();
                 break;
             case nameof(MainViewModel.DirtyBadgeText):
-                _dirtyBadge.Text = _vm.DirtyBadgeText;
+                UpdateDirtyBadge(_badgeCompact); // MK-09.6
+                _dirtyBadge.Visible = _vm.DirtyBadgeText != "";
                 LayoutCenter(); // ширина бейджа изменилась — пересчитать позиции
                 break;
             case nameof(MainViewModel.GridPresetIndex):
@@ -1136,11 +1207,13 @@ public partial class MainForm : Form
                 break;
             case nameof(MainViewModel.ObservedLine):
                 _obsLine.Text = _vm.ObservedLine;
+                LayoutRight(); // MK-09.7: сверка могла стать видимой/невидимой
                 break;
             case nameof(MainViewModel.ObservedVerdict):
                 _obsVerdict.Text = _vm.ObservedVerdict;
                 _obsVerdict.ForeColor = _vm.ObservedVerdict.StartsWith("✓")
                     ? _themeUi.Get("B.Success") : _themeUi.Get("B.Danger");
+                LayoutRight();
                 break;
             case nameof(MainViewModel.Category):
                 SyncCategoryTabs();
@@ -1300,6 +1373,13 @@ public partial class MainForm : Form
         UpdatePassport();   // MK-08: «Без шаблона» и пр.
         _dirtyBadge.Text = _vm.DirtyBadgeText;
         SyncCategoryTabs(); // подписи категорий
+        // MK-09.4: после смены языка ширина заголовков изменилась — вернуть AutoSize/ellipsis
+        foreach (var lbl in new[] { _lblProjects, _lblPalette, _ppTitle, _hkTitle })
+        {
+            lbl.AutoSize = true;
+            lbl.AutoEllipsis = false;
+        }
+        LayoutLeft();
     }
 
     /// <summary>Синхронизация списка языков с текущим выбором VM.</summary>

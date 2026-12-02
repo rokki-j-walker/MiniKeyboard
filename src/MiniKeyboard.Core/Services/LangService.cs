@@ -343,6 +343,7 @@ public static class LangService
         ["Крутилка {0}"] = "Encoder {0}",
         ["● есть изменения"] = "● unsaved changes",
         ["Слой {0} — отправлен на устройство"] = "Layer {0} — sent to device",
+        ["Подключено"] = "Connected",
         ["Подключено: {0}"] = "Connected: {0}",
         ["Найдено устройств: {0}"] = "Devices found: {0}",
         // заголовки оверлеев

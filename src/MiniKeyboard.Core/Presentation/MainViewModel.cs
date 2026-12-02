@@ -1607,9 +1607,8 @@ public sealed class MainViewModel : ObservableObject
 
     private void ApplyDeviceText()
     {
-        _deviceTextRaw = _deviceOk
-            ? $"Подключено: {_selectedDevice?.Label ?? "макропад"}"
-            : "Устройство не подключено";
+        // MK-10: имя устройства — только в списке (комбо); статус — без имени
+        _deviceTextRaw = _deviceOk ? "Подключено" : "Устройство не подключено";
         DeviceText = LangService.T(_deviceTextRaw);
     }
 

@@ -26,6 +26,10 @@ public sealed class FieldCanvas : Panel
     private bool _marquee;
     private Point _marqueeStart;
 
+    // тултип карточки: полная раскладка триггеров, когда текст обрезан (MK-09.2)
+    private readonly ToolTip _tip = new();
+    private int _tipIndex = -1;
+
     public FieldCanvas(MainViewModel vm)
     {
         _vm = vm;
@@ -40,6 +44,8 @@ public sealed class FieldCanvas : Panel
         foreach (var item in _vm.Field) Subscribe(item);
 
         DragDrop += HandleDrop; // WinForms: OnDrop не переопределяется — это событие
+        _tip.Active = true;
+        Disposed += (_, _) => _tip.Dispose();
     }
 
     private void Subscribe(FieldItemVM item) => item.PropertyChanged += OnItemPropertyChanged;
@@ -237,8 +243,10 @@ public sealed class FieldCanvas : Panel
         finally { slotFont.Dispose(); }
         y += 15;
 
-        // триггеры
-        int titleW = Math.Min(70, innerW / 2);
+        // триггеры: в узкой карточке (4×4 и мельче) — только иконка ●/↺/↻,
+        // больше места под действие (MK-09.2)
+        bool compact = innerW < 150;
+        int titleW = compact ? 18 : Math.Min(70, innerW / 2);
         var trigFont = new Font(Font.FontFamily, 8.25f);
         try
         {
@@ -258,8 +266,10 @@ public sealed class FieldCanvas : Panel
                     }
                 }
 
+                string title = LangService.T(trg.Title);
+                if (compact && title.Length > 0) title = title[..1]; // только иконка
                 var titleRect = new Rectangle(row.X + 4, row.Y, titleW, row.Height);
-                TextRenderer.DrawText(g, LangService.T(trg.Title), trigFont, titleRect, text2,
+                TextRenderer.DrawText(g, title, trigFont, titleRect, text2,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
                 // действие — строго внутри карточки (без отрицательных ширин!)
@@ -412,6 +422,29 @@ public sealed class FieldCanvas : Panel
 
         // подсветка ✕ под курсором
         if (_vm.Field.Count > 0) Invalidate();
+
+        UpdateCardTip(e.Location); // MK-09.2: полная раскладка карточки по наведению
+    }
+
+    /// <summary>Тултип карточки: имя, слоты и все действия триггеров целиком (MK-09.2).</summary>
+    private void UpdateCardTip(Point p)
+    {
+        int idx = -1;
+        for (int i = 0; i < _vm.Field.Count; i++)
+            if (CardRect(_vm.Field[i]).Contains(p)) { idx = i; break; }
+
+        if (idx == _tipIndex) return;
+        _tipIndex = idx;
+        if (idx < 0) { _tip.SetToolTip(this, ""); return; }
+
+        var item = _vm.Field[idx];
+        var lines = new List<string>
+        {
+            $"{LangService.T(item.Display)} · {LangService.T(item.SlotsText)}",
+        };
+        foreach (var trg in item.Triggers)
+            lines.Add($"{LangService.T(trg.Title)} → {trg.ActionText}");
+        _tip.SetToolTip(this, string.Join(Environment.NewLine, lines));
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
