@@ -84,6 +84,41 @@ public sealed class FlashService
         return outcome;
     }
 
+    /// <summary>План заливки (dry-run): что именно будет отправлено — без записи.</summary>
+    public List<string> BuildPlan(Project project)
+    {
+        var plan = new List<string>();
+        for (int layer = 1; layer <= 3; layer++)
+        {
+            foreach (var ctrl in project.Controls)
+            {
+                if (!ctrl.HasAnyAssignment(layer)) continue;
+                foreach (var trigger in ctrl.TriggersOf())
+                {
+                    var action = ctrl.GetAssignment(layer, trigger);
+                    if (action is null || action.Type == ActionType.None) continue;
+
+                    int slotIndex = SlotIndex(ctrl.Kind, trigger);
+                    int? slot = slotIndex < ctrl.Slots.Length ? ctrl.Slots[slotIndex] : null;
+                    if (slot is null)
+                    {
+                        plan.Add($"⚠ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)}: слот неизвестен — будет пропущен");
+                        continue;
+                    }
+                    var packets = BuildPackets(action, slot.Value, layer, out string? error);
+                    if (packets is null)
+                    {
+                        plan.Add($"⚠ L{layer} · {ctrl.Label}: {error}");
+                        continue;
+                    }
+                    int reports = packets.Count + 1; // + flash-save
+                    plan.Add($"L{layer} · {ctrl.Label} · {Triggers.Title(trigger)} → {action.Display()}  [{reports} отч.]");
+                }
+            }
+        }
+        return plan;
+    }
+
     /// <summary>Немедленная LED-команда (глобальная, адрес 176 — как LED-страница оригинала).</summary>
     public FlashOutcome SendLed(int layer, int mode)
     {

@@ -89,7 +89,6 @@ public sealed class FieldItemVM : ObservableObject
     public bool IsEncoder => Model.Kind == ControlKind.Encoder;
     public string Display => (IsEncoder ? "◎ " : "") + Model.Label;
 
-    /// <summary>Позиция в сетке (для Grid.Row/Col).</summary>
     public int Col => Model.Col;
     public int Row => Model.Row;
 
@@ -99,7 +98,6 @@ public sealed class FieldItemVM : ObservableObject
         Raise(nameof(Row));
     }
 
-    /// <summary>Номера слотов — видны на карточке (авто-нумерация в ручных проектах).</summary>
     public string SlotsText => Model.Kind == ControlKind.Button
         ? (Model.Slots[0] is int s ? $"слот {s}" : "слот ?")
         : $"слоты {(Model.Slots[0] is int a ? a.ToString() : "?")}/{(Model.Slots[1] is int b ? b.ToString() : "?")}/{(Model.Slots[2] is int c ? c.ToString() : "?")}";
@@ -107,7 +105,13 @@ public sealed class FieldItemVM : ObservableObject
     public ObservableCollection<TriggerItemVM> Triggers { get; } = new();
 }
 
-public enum OverlayKind { None, Create, Delete, Close }
+public sealed class SnapshotItemVM
+{
+    public required string Path { get; init; }
+    public required string WhenText { get; init; }
+}
+
+public enum OverlayKind { None, Create, Delete, Close, FlashConfirm, History }
 
 // ---------- Главная модель представления ----------
 
@@ -115,6 +119,7 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly DeviceService _device = new();
     private readonly FlashService _flash;
+    private readonly ObserverService _observer = new();
     private readonly List<DeviceTemplate> _templates;
     private readonly DeviceTemplate _noTemplate = new() { Id = "", Name = "— Без шаблона —" };
     private List<DeviceTemplate>? _newTemplates;
@@ -125,10 +130,13 @@ public sealed class MainViewModel : ObservableObject
     private int _currentLayer = 1;
     private FieldItemVM? _selectedField;
     private TriggerItemVM? _selectedTrigger;
+    private readonly HashSet<string> _extraSelected = new();
     private bool _isFlashing;
 
+    private string _statusRaw = "Готово";
     private string _statusLine = "Готово";
     private bool _deviceOk;
+    private string _deviceTextRaw = "Устройство не подключено"; // исходник до перевода (для смены языка)
     private string _deviceText = "Устройство не подключено";
     private DeviceService.DeviceCandidate? _selectedDevice;
 
@@ -138,38 +146,58 @@ public sealed class MainViewModel : ObservableObject
     private string _overlayProjectName = "";
 
     private string _category = "Keys";
+    private string _keyFilter = "";
     private bool _lCtrl, _lShift, _lAlt, _lWin, _rCtrl, _rShift, _rAlt, _rWin;
+
+    // undo/redo (снимки состояния в JSON)
+    private readonly Stack<string> _undo = new();
+    private readonly Stack<string> _redo = new();
+    private string _lastState = "";
+
+    // наблюдатель (сверка «что залито»)
+    private string? _lastObsCat;
+    private string? _lastObsCode;
+    private string? _lastObsLabel;
+    private string _observedLine = "Ожидание действий с устройства…";
+
+    // план заливки (dry-run)
+    private List<string> _flashPlan = new();
+    private ObservableCollection<SnapshotItemVM> _snapshotItems = new();
 
     /// <summary>Пресеты размера сетки (квадратные).</summary>
     public static readonly string[] GridPresets = { "2×2", "3×3", "4×4", "6×6", "8×8", "12×12", "16×16", "32×32" };
+
+    public const string NewButtonTile = "__new_button__";
+    public const string NewEncoderTile = "__new_encoder__";
 
     public MainViewModel()
     {
         _templates = Storage.LoadTemplates();
         _flash = new FlashService(_device);
-        _device.Log += line =>
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-            {
-                Storage.Log(line);
-                StatusLine = line;
-            });
-        _device.ConnectionChanged += ok =>
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-            {
-                DeviceOk = ok;
-                DeviceText = ok
-                    ? $"Подключено: {(_selectedDevice?.Label ?? "макропад")}"
-                    : "Устройство не подключено";
-                RefreshDevices();
-            });
+
+        _device.Log += line => RunOnUi(() =>
+        {
+            Storage.Log(line);
+            StatusLine = line;
+        });
+        _device.ConnectionChanged += ok => RunOnUi(() =>
+        {
+            DeviceOk = ok;
+            ApplyDeviceText();
+            RefreshDevices();
+        });
+        _observer.Observed += (cat, code, label) => RunOnUi(() => HandleObserved(cat, code, label));
+        LangService.Changed += RefreshLanguage;
 
         AddProjectCommand = new RelayCommand(_ => ShowCreateOverlay());
         DeleteProjectCommand = new RelayCommand(_ => ShowDeleteOverlay(), _ => _current is not null);
         ConfirmPrimaryCommand = new RelayCommand(_ => ConfirmPrimary(), _ => _overlay != OverlayKind.None);
         ConfirmDangerCommand = new RelayCommand(_ => ConfirmDanger(), _ => _overlay != OverlayKind.None);
         CancelOverlayCommand = new RelayCommand(_ => Overlay = OverlayKind.None, _ => _overlay != OverlayKind.None);
-        SaveAndFlashCommand = new RelayCommand(async _ => await SaveAndFlashAsync(), _ => _current is not null && !_isFlashing);
+        SaveAndFlashCommand = new RelayCommand(_ => PrepareSaveAndFlash(), _ => _current is not null && !_isFlashing);
         ResetCommand = new RelayCommand(_ => Reset(), _ => _current is not null && _isDirty);
+        UndoCommand = new RelayCommand(_ => Undo(), _ => _current is not null && _undo.Count > 0);
+        RedoCommand = new RelayCommand(_ => Redo(), _ => _current is not null && _redo.Count > 0);
         SetLayerCommand = new RelayCommand(p => SetLayer(int.Parse((string)p!)), _ => _current is not null);
         ClearLayerCommand = new RelayCommand(_ => ClearLayer(), _ => _current is not null);
         SelectCategoryCommand = new RelayCommand(p => Category = (string)p!);
@@ -181,11 +209,26 @@ public sealed class MainViewModel : ObservableObject
         AddManualButtonCommand = new RelayCommand(_ => AddManualControl(ControlKind.Button), _ => _current is not null);
         AddManualEncoderCommand = new RelayCommand(_ => AddManualControl(ControlKind.Encoder), _ => _current is not null);
         RefreshDevicesCommand = new RelayCommand(_ => RefreshDevices());
+        ShowHistoryCommand = new RelayCommand(_ => OpenHistoryOverlay(), _ => _current is not null);
+        ExportProjectCommand = new RelayCommand(_ => RequestExport?.Invoke(), _ => _current is not null);
+        ImportProjectCommand = new RelayCommand(_ => RequestImport?.Invoke());
+        LoadSnapshotCommand = new RelayCommand(p => LoadSnapshot((string)p!), _ => _current is not null);
+        ThemeCommand = new RelayCommand(_ => ThemeService.Toggle());
+        LangCommand = new RelayCommand(_ => LangService.Toggle());
 
         ReloadProjectsList();
         RefreshDevices();
-        if (_projects.Count > 0) LoadProject(_projects[0].Name);
+
+        // открываем последний проект (иначе первый)
+        var last = Storage.Settings.LastProject;
+        if (last is not null && _projects.Any(p => string.Equals(p.Name, last, StringComparison.OrdinalIgnoreCase)))
+            LoadProject(last);
+        else if (_projects.Count > 0)
+            LoadProject(_projects[0].Name);
     }
+
+    private static void RunOnUi(Action action)
+        => System.Windows.Application.Current?.Dispatcher.BeginInvoke(action);
 
     // ---------- Команды ----------
 
@@ -196,6 +239,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand CancelOverlayCommand { get; }
     public ICommand SaveAndFlashCommand { get; }
     public ICommand ResetCommand { get; }
+    public ICommand UndoCommand { get; }
+    public ICommand RedoCommand { get; }
     public ICommand SetLayerCommand { get; }
     public ICommand ClearLayerCommand { get; }
     public ICommand SelectCategoryCommand { get; }
@@ -207,10 +252,24 @@ public sealed class MainViewModel : ObservableObject
     public ICommand AddManualButtonCommand { get; }
     public ICommand AddManualEncoderCommand { get; }
     public ICommand RefreshDevicesCommand { get; }
+    public ICommand ShowHistoryCommand { get; }
+    public ICommand LoadSnapshotCommand { get; }
+    public ICommand ExportProjectCommand { get; }
+    public ICommand ImportProjectCommand { get; }
+    public ICommand ThemeCommand { get; }
+    public ICommand LangCommand { get; }
 
-    /// <summary>Запрос закрытия окна (поднимает оверлей, если есть несохранённое).</summary>
     public event Action? RequestClose;
+
+    /// <summary>Запрос к окну: показать диалог сохранения (экспорт) / открытия (импорт).</summary>
+    public event Action? RequestExport;
+    public event Action? RequestImport;
     public bool CloseApproved { get; set; }
+
+    public void InitObserver(IntPtr hwnd) => _observer.Init(hwnd);
+
+    /// <summary>WM_INPUT из окна → наблюдатель (сверка «что залито»).</summary>
+    public void OnRawInput(IntPtr lParam) => _observer.OnRawInput(lParam);
 
     // ---------- Устройства (список в шапке) ----------
 
@@ -252,7 +311,6 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<PaletteItemVM> Palette { get; } = new();
     public ObservableCollection<FieldItemVM> Field { get; } = new();
 
-    /// <summary>Шаблоны для создания: пункт «Без шаблона» + встроенные/пользовательские.</summary>
     public List<DeviceTemplate> NewTemplates
         => _newTemplates ??= new List<DeviceTemplate> { _noTemplate }.Concat(_templates).ToList();
 
@@ -273,7 +331,6 @@ public sealed class MainViewModel : ObservableObject
     public bool IsProjectLoaded => _current is not null;
     public string? CurrentProjectName => _current?.Name;
 
-    /// <summary>Проект без шаблона — ручной режим добавления.</summary>
     public bool IsTemplateEmpty => string.IsNullOrEmpty(_current?.TemplateId);
 
     // ---------- Сетка ----------
@@ -308,7 +365,7 @@ public sealed class MainViewModel : ObservableObject
     {
         get
         {
-            if (_current is null) return 2; // по умолчанию 4×4
+            if (_current is null) return 2;
             int idx = Array.IndexOf(GridPresets, $"{_current.GridCols}×{_current.GridRows}");
             return idx >= 0 ? idx : 2;
         }
@@ -335,7 +392,6 @@ public sealed class MainViewModel : ObservableObject
 
     private void LoadProject(string name)
     {
-        // приоритет у черновика (автосохранение)
         var draft = Storage.LoadDraft(name);
         var project = draft ?? Storage.Load(name);
         if (project is null) return;
@@ -345,6 +401,10 @@ public sealed class MainViewModel : ObservableObject
         _currentLayer = 1;
         _selectedField = null;
         _selectedTrigger = null;
+        _extraSelected.Clear();
+        _undo.Clear();
+        _redo.Clear();
+        _lastState = Storage.SerializeProject(project);
         _selectedProjectItem = Projects.FirstOrDefault(
             p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         Raise(nameof(SelectedProjectItem));
@@ -380,8 +440,6 @@ public sealed class MainViewModel : ObservableObject
             Field.Add(item);
         }
 
-        // палитра = элементы шаблона, которых ещё нет в поле;
-        // в ручном режиме (проект без шаблона) — две перетаскиваемые плитки
         var tpl = _templates.FirstOrDefault(t => t.Id == _current.TemplateId);
         Palette.Clear();
         if (tpl is not null)
@@ -404,6 +462,35 @@ public sealed class MainViewModel : ObservableObject
         UpdateVisuals();
     }
 
+    // ---------- Паспорт проекта (левая колонка) ----------
+
+    public string PassportTemplateName => _current is null
+        ? "—"
+        : (_templates.FirstOrDefault(t => t.Id == _current.TemplateId)?.Name ?? "Без шаблона");
+
+    public int PassportTotal => _current?.Controls.Count ?? 0;
+
+    public int PassportAssigned => _current?.Controls.Count(c => c.Assignments.Count > 0) ?? 0;
+
+    public string PassportAssignedText => $"{PassportAssigned} / {PassportTotal}";
+
+    public int PassportL1 => LayerAssigned(1);
+    public int PassportL2 => LayerAssigned(2);
+    public int PassportL3 => LayerAssigned(3);
+
+    private int LayerAssigned(int layer)
+        => _current?.Controls.Count(c => c.HasAnyAssignment(layer)) ?? 0;
+
+    public string PassportLayers => $"L1 {PassportL1} · L2 {PassportL2} · L3 {PassportL3}";
+
+    public string PassportUpdated => _current?.UpdatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
+
+    public string PassportBinding => _current is null
+        ? "—"
+        : $"{_current.Binding.Vid}:{_current.Binding.Pid}";
+
+    public int PassportSnapshots => _current is null ? 0 : Storage.ListSnapshots(_current.Name).Count;
+
     // ---------- Выбор / слои ----------
 
     public int CurrentLayer => _currentLayer;
@@ -418,7 +505,6 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(IsLayer1)); Raise(nameof(IsLayer2)); Raise(nameof(IsLayer3));
         UpdateVisuals();
 
-        // авто-отправка слоя на устройство, если слой настроен (требование)
         if (_device.IsConnected && LayerHasAssignments(layer))
         {
             _device.WritePayload(Pkt.SwLayer(layer));
@@ -458,6 +544,28 @@ public sealed class MainViewModel : ObservableObject
         _selectedField = trigger.Owner;
         _selectedTrigger = trigger;
         UpdateVisuals();
+    }
+
+    /// <summary>Ctrl+клик — множественный выбор (для группового удаления).</summary>
+    public void ToggleExtraSelection(FieldItemVM item)
+    {
+        if (!_extraSelected.Remove(item.Model.Id)) _extraSelected.Add(item.Model.Id);
+        if (_selectedField is null)
+        {
+            _selectedField = item;
+            _selectedTrigger = item.Triggers.FirstOrDefault(t => t.TriggerId == Triggers.Press) ?? item.Triggers[0];
+        }
+        UpdateVisuals();
+        StatusLine = $"Выбрано элементов: {SelectedCount}";
+    }
+
+    private int SelectedCount
+    {
+        get
+        {
+            int extra = _selectedField is null ? _extraSelected.Count : _extraSelected.Count(id => id != _selectedField.Model.Id);
+            return (_selectedField is null ? 0 : 1) + extra;
+        }
     }
 
     private bool CanAssign => _current is not null && _selectedField is not null && _selectedTrigger is not null;
@@ -513,33 +621,50 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = outcome.Lines[^1];
     }
 
-    // ---------- Поле / палитра (сетка; вызываются из окна) ----------
+    // ---------- Наблюдатель (сверка «что залито») ----------
 
-    /// <summary>Сообщение в статус-бар + в лог (для трассировки DnD и не только).</summary>
-    public void Notify(string message)
+    public string ObservedLine => _observedLine;
+
+    public string ObservedVerdict
     {
-        Storage.Log(message);
-        StatusLine = message;
+        get
+        {
+            if (_lastObsLabel is null) return "";
+            var sel = _selectedField?.Model.GetAssignment(_currentLayer, _selectedTrigger?.TriggerId ?? Triggers.Press);
+            if (sel is null || sel.Type == ActionType.None) return "— в проекте не назначено";
+
+            bool match = sel.Type switch
+            {
+                ActionType.Media => string.Equals(Catalog.MediaCodes.TryGetValue(sel.Media, out var mc)
+                    ? mc.ToString("X2") : "", _lastObsCode, StringComparison.OrdinalIgnoreCase),
+                ActionType.Key => string.Equals(sel.Key, _lastObsLabel, StringComparison.OrdinalIgnoreCase),
+                ActionType.Mouse => _lastObsLabel.Contains(sel.Mouse.Replace("-", "").Replace("Mouse ", ""),
+                    StringComparison.OrdinalIgnoreCase)
+                                    || sel.Mouse.Replace("-", "").Contains(_lastObsCode?.Replace("-", "") ?? "!", StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+            return match ? "✓ совпадает с назначением" : $"✗ в проекте: {sel.Display()}";
+        }
     }
 
-    private void AddFieldItem(ProjectControl ctrl)
+    private void HandleObserved(string cat, string code, string label)
     {
-        var item = new FieldItemVM { Model = ctrl };
-        foreach (var trigger in ctrl.TriggersOf())
-            item.Triggers.Add(new TriggerItemVM { Owner = item, TriggerId = trigger });
-        Field.Add(item);
+        _lastObsCat = cat;
+        _lastObsCode = code;
+        _lastObsLabel = label;
+        string catRu = cat switch { "media" => "Медиа", "key" => "Клавиша", "mouse" => "Мышь", _ => cat };
+        _observedLine = $"{catRu}: {label} ({code})";
+        Storage.Log($"Наблюдение: {catRu} {label} ({code})");
+        Raise(nameof(ObservedLine));
+        Raise(nameof(ObservedVerdict));
     }
 
-    /// <summary>Специальные id плиток палитры для ручного режима (проект без шаблона).</summary>
-    public const string NewButtonTile = "__new_button__";
-    public const string NewEncoderTile = "__new_encoder__";
+    // ---------- Поле / палитра (сетка) ----------
 
-    /// <summary>Добавление из палитры: col/row = -1 → первая свободная ячейка.</summary>
     public void AddControlFromPalette(string defId, int col = -1, int row = -1)
     {
         if (_current is null) { Notify("DnD: нет загруженного проекта"); return; }
 
-        // плитки ручного режима: каждое перетаскивание создаёт НОВУЮ кнопку/крутилку
         if (defId == NewButtonTile || defId == NewEncoderTile)
         {
             AddManualControl(defId == NewButtonTile ? ControlKind.Button : ControlKind.Encoder, col, row);
@@ -578,7 +703,27 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{def.Label} → ячейка {col + 1}×{row + 1}";
     }
 
-    /// <summary>Ручное добавление в проект без шаблона: авто-слот, заданная или первая свободная ячейка.</summary>
+    /// <summary>Копирование элемента (Ctrl+перетаскивание) — только для ручных (авто-слоты).</summary>
+    public void DuplicateControl(int col, int row)
+    {
+        if (_selectedField is null) return;
+        var src = _selectedField.Model;
+        if (!src.Id.StartsWith("mb") && !src.Id.StartsWith("me"))
+        {
+            Notify("Копирование доступно только для добавляемых вручную элементов — шаблонные слоты уникальны");
+            return;
+        }
+        AddManualControl(src.Kind, col, row);
+    }
+
+    private void AddFieldItem(ProjectControl ctrl)
+    {
+        var item = new FieldItemVM { Model = ctrl };
+        foreach (var trigger in ctrl.TriggersOf())
+            item.Triggers.Add(new TriggerItemVM { Owner = item, TriggerId = trigger });
+        Field.Add(item);
+    }
+
     private void AddManualControl(ControlKind kind, int col = -1, int row = -1)
     {
         if (_current is null) return;
@@ -592,7 +737,6 @@ public sealed class MainViewModel : ObservableObject
             row = Math.Clamp(row, 0, GridRows - 1);
             FreeCellIfOccupied(col, row, except: null);
         }
-        string id;
 
         if (kind == ControlKind.Button)
         {
@@ -602,10 +746,10 @@ public sealed class MainViewModel : ObservableObject
                 .DefaultIfEmpty(0)
                 .Max();
             int slot = max + 1;
-            id = "mb" + Guid.NewGuid().ToString("N")[..8];
             var ctrl = new ProjectControl
             {
-                Id = id, Label = $"Кнопка {slot}", Kind = ControlKind.Button,
+                Id = "mb" + Guid.NewGuid().ToString("N")[..8],
+                Label = $"Кнопка {slot}", Kind = ControlKind.Button,
                 Slots = new int?[] { slot }, Col = col, Row = row,
             };
             _current.Controls.Add(ctrl);
@@ -616,11 +760,11 @@ public sealed class MainViewModel : ObservableObject
         else
         {
             int encCount = _current.Controls.Count(c => c.Kind == ControlKind.Encoder);
-            int b = 13 + encCount * 3; // как в оригинале: первый энкодер = 13/14/15
-            id = "me" + Guid.NewGuid().ToString("N")[..8];
+            int b = 13 + encCount * 3;
             var ctrl = new ProjectControl
             {
-                Id = id, Label = $"Крутилка {encCount + 1}", Kind = ControlKind.Encoder,
+                Id = "me" + Guid.NewGuid().ToString("N")[..8],
+                Label = $"Крутилка {encCount + 1}", Kind = ControlKind.Encoder,
                 Slots = new int?[] { b, b + 1, b + 2 }, Col = col, Row = row,
             };
             _current.Controls.Add(ctrl);
@@ -630,12 +774,21 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Удаление выбранного элемента поля (клавиша Delete).</summary>
+    public bool DeleteSelectedControl()
+    {
+        if (_selectedField is null) return false;
+        RemoveControlFromField(_selectedField.Model.Id);
+        return true;
+    }
+
     public void RemoveControlFromField(string id)
     {
         if (_current is null) return;
         var ctrl = _current.Controls.FirstOrDefault(c => c.Id == id);
         if (ctrl is null) return;
         _current.Controls.Remove(ctrl);
+        _extraSelected.Remove(id);
         var vm = Field.FirstOrDefault(f => ReferenceEquals(f.Model, ctrl));
         if (vm is not null) Field.Remove(vm);
         if (_selectedField?.Model == ctrl) { _selectedField = null; _selectedTrigger = null; }
@@ -643,7 +796,6 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{ctrl.Label} удалён(а) из раскладки";
     }
 
-    /// <summary>Перемещение в ячейку; занятая ячейка — местами (swap).</summary>
     public void MoveControlInField(string id, int col, int row)
     {
         if (_current is null) return;
@@ -673,7 +825,6 @@ public sealed class MainViewModel : ObservableObject
             for (int c = 0; c < cols; c++)
                 if (_current.Controls.All(x => x.Col != c || x.Row != r))
                     return (c, r);
-        // сетка занята — за пределами (не должно случаться на практике)
         int n = _current.Controls.Count;
         return (n % cols, n / cols);
     }
@@ -685,13 +836,11 @@ public sealed class MainViewModel : ObservableObject
             c => !ReferenceEquals(c, except) && c.Col == col && c.Row == row);
         if (occupant is null) return;
         var (fc, fr) = FindFreeCell();
-        // FindFreeCell может вернуть целевую ячейку (занята) — ищем обходом
         if (fc == col && fr == row)
         {
             for (int r = 0; r < GridRows && fc == col && fr == row; r++)
                 for (int c = 0; c < GridCols && fc == col && fr == row; c++)
-                    if (_current.Controls.All(x => x.Col != c || x.Row != r || ReferenceEquals(x, occupant)) &&
-                        (c != col || r != row) &&
+                    if ((c != col || r != row) &&
                         _current.Controls.All(x => ReferenceEquals(x, occupant) || x.Col != c || x.Row != r))
                     { fc = c; fr = r; }
         }
@@ -699,39 +848,101 @@ public sealed class MainViewModel : ObservableObject
         occupant.Row = fr;
     }
 
+    // ---------- Undo / Redo ----------
+
+    public void Undo()
+    {
+        if (_current is null || _undo.Count == 0) { StatusLine = "Отменять нечего"; return; }
+        _redo.Push(_lastState);
+        var restored = Storage.DeserializeProject(_undo.Pop());
+        if (restored is null) return;
+        _current = restored;
+        _lastState = Storage.SerializeProject(restored);
+        IsDirty = true;
+        _selectedField = null;
+        _selectedTrigger = null;
+        _extraSelected.Clear();
+        RebuildField();
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = "Отменено (Undo)";
+    }
+
+    public void Redo()
+    {
+        if (_current is null || _redo.Count == 0) { StatusLine = "Возвращать нечего"; return; }
+        _undo.Push(_lastState);
+        var restored = Storage.DeserializeProject(_redo.Pop());
+        if (restored is null) return;
+        _current = restored;
+        _lastState = Storage.SerializeProject(restored);
+        IsDirty = true;
+        _selectedField = null;
+        _selectedTrigger = null;
+        _extraSelected.Clear();
+        RebuildField();
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = "Возвращено (Redo)";
+    }
+
     // ---------- Сохранение / заливка / сброс ----------
 
     private void MarkDirty()
     {
         if (_current is null) return;
+        if (_lastState.Length > 0)
+        {
+            _undo.Push(_lastState);
+            _redo.Clear();
+        }
+        _lastState = Storage.SerializeProject(_current);
         IsDirty = true;
         Storage.SaveDraft(_current);
         UpdateVisuals();
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private async Task SaveAndFlashAsync()
+    /// <summary>Шаг 1 «Сохранить и залить»: сохранить файл и показать план заливки.</summary>
+    private void PrepareSaveAndFlash()
+    {
+        if (_current is null || _isFlashing) return;
+
+        Storage.Save(_current);
+        Storage.DeleteDraft(_current.Name);
+        IsDirty = false;
+        CommandManager.InvalidateRequerySuggested();
+
+        if (!_device.IsConnected)
+        {
+            StatusLine = "Проект сохранён, но устройство не подключено — заливка пропущена";
+            return;
+        }
+
+        _flashPlan = _flash.BuildPlan(_current);
+        if (_flashPlan.Count == 0)
+        {
+            StatusLine = "Проект сохранён. Нечего заливать — нет назначений";
+            return;
+        }
+        Overlay = OverlayKind.FlashConfirm;
+    }
+
+    /// <summary>Шаг 2 — непосредственная заливка (после подтверждения плана).</summary>
+    private async Task ExecuteFlashAsync()
     {
         if (_current is null || _isFlashing) return;
         _isFlashing = true;
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            Storage.Save(_current);
-            Storage.DeleteDraft(_current.Name);
-            IsDirty = false;
-            CommandManager.InvalidateRequerySuggested();
-
-            if (!_device.IsConnected)
-            {
-                StatusLine = "Проект сохранён, но устройство не подключено — заливка пропущена";
-                return;
-            }
-
             StatusLine = "Заливка…";
             var project = _current;
             var outcome = await Task.Run(() => _flash.Flash(project));
             foreach (var line in outcome.Lines) Storage.Log(line);
+            if (outcome.Success)
+            {
+                Storage.SaveFlashSnapshot(project);
+                Raise(nameof(PassportSnapshots));
+            }
             StatusLine = outcome.Success
                 ? $"Заливка завершена: {outcome.Written} пакет(ов) · {outcome.Lines[^1]}"
                 : outcome.Lines[^1];
@@ -750,15 +961,72 @@ public sealed class MainViewModel : ObservableObject
         var fresh = Storage.Load(_current.Name);
         if (fresh is null) return;
         _current = fresh;
+        _lastState = Storage.SerializeProject(fresh);
         IsDirty = false;
         _selectedField = null;
         _selectedTrigger = null;
+        _extraSelected.Clear();
         RebuildField();
         CommandManager.InvalidateRequerySuggested();
         StatusLine = "Откат к последней сохранённой конфигурации";
     }
 
-    // ---------- Оверлеи (создание/удаление/закрытие) ----------
+    // ---------- Снапшоты заливок (история) ----------
+
+    public ObservableCollection<SnapshotItemVM> SnapshotItems => _snapshotItems;
+
+    private void OpenHistoryOverlay()
+    {
+        if (_current is null) return;
+        _snapshotItems.Clear();
+        foreach (var s in Storage.ListSnapshots(_current.Name))
+            _snapshotItems.Add(new SnapshotItemVM { Path = s.Path, WhenText = s.When.ToString("dd.MM.yyyy HH:mm:ss") });
+        Overlay = OverlayKind.History;
+    }
+
+    private void LoadSnapshot(string path)
+    {
+        var snap = Storage.LoadSnapshot(path);
+        if (snap is null) { StatusLine = "Снапшот не прочитан"; return; }
+        _current = snap;
+        _lastState = Storage.SerializeProject(snap);
+        IsDirty = true;
+        _selectedField = null;
+        _selectedTrigger = null;
+        _extraSelected.Clear();
+        RebuildField();
+        Overlay = OverlayKind.None;
+        CommandManager.InvalidateRequerySuggested();
+        StatusLine = $"Снапшот загружен ({snap.Controls.Count} элементов) — проверьте и залейте";
+    }
+
+    // ---------- Экспорт / импорт ----------
+
+    public void ExportCurrent(string path)
+    {
+        if (_current is null) return;
+        Storage.ExportProject(_current, path);
+        StatusLine = $"Экспорт → {System.IO.Path.GetFileName(path)}";
+    }
+
+    public void ImportFrom(string path)
+    {
+        var p = Storage.ImportProject(path);
+        if (p is null) { StatusLine = "Импорт не удался — файл не похож на проект"; return; }
+
+        string name = p.Name;
+        int n = 2;
+        while (_projects.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
+            name = $"{p.Name} ({n++})";
+        p.Name = name;
+        Storage.Save(p);
+        Overlay = OverlayKind.None;
+        ReloadProjectsList();
+        LoadProject(name);
+        StatusLine = $"Импорт выполнен: «{name}»";
+    }
+
+    // ---------- Оверлеи ----------
 
     public OverlayKind Overlay
     {
@@ -770,6 +1038,9 @@ public sealed class MainViewModel : ObservableObject
             Raise(nameof(ShowCreateForm));
             Raise(nameof(ShowDeleteText));
             Raise(nameof(ShowCloseText));
+            Raise(nameof(ShowFlashText));
+            Raise(nameof(ShowHistory));
+            Raise(nameof(OverlayTitle));
             Raise(nameof(OverlayPrimaryText));
             Raise(nameof(OverlayDangerText));
             Raise(nameof(ShowDangerButton));
@@ -781,6 +1052,8 @@ public sealed class MainViewModel : ObservableObject
     public bool ShowCreateForm => _overlay == OverlayKind.Create;
     public bool ShowDeleteText => _overlay == OverlayKind.Delete;
     public bool ShowCloseText => _overlay == OverlayKind.Close;
+    public bool ShowFlashText => _overlay == OverlayKind.FlashConfirm;
+    public bool ShowHistory => _overlay == OverlayKind.History;
     public bool ShowDangerButton => _overlay is OverlayKind.Delete or OverlayKind.Close;
 
     public string OverlayTitle => _overlay switch
@@ -788,13 +1061,23 @@ public sealed class MainViewModel : ObservableObject
         OverlayKind.Create => "Новый проект",
         OverlayKind.Delete => "Удаление проекта",
         OverlayKind.Close => "Несохранённые изменения",
+        OverlayKind.FlashConfirm => "Заливка на устройство",
+        OverlayKind.History => "История заливок",
         _ => "",
     };
 
-    public string OverlayPrimaryText => _overlay == OverlayKind.Close ? "Сохранить и выйти" : "Создать";
+    public string OverlayPrimaryText => _overlay switch
+    {
+        OverlayKind.Close => "Сохранить и выйти",
+        OverlayKind.FlashConfirm => "Залить",
+        OverlayKind.History => "Закрыть",
+        _ => "Создать",
+    };
+
     public string OverlayDangerText => _overlay == OverlayKind.Close ? "Выйти без сохранения" : "Удалить";
     public string OverlayDeleteText => $"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.";
     public string OverlayCloseText => $"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.";
+    public string OverlayFlashText => string.Join(Environment.NewLine, _flashPlan);
 
     public string NewProjectName
     {
@@ -829,6 +1112,11 @@ public sealed class MainViewModel : ObservableObject
         {
             case OverlayKind.Create: CreateProject(); break;
             case OverlayKind.Close: SaveAndClose(); break;
+            case OverlayKind.FlashConfirm:
+                Overlay = OverlayKind.None;
+                _ = ExecuteFlashAsync();
+                break;
+            case OverlayKind.History: Overlay = OverlayKind.None; break;
         }
     }
 
@@ -868,7 +1156,6 @@ public sealed class MainViewModel : ObservableObject
                 }).ToList(),
         };
 
-        // первоначальная раскладка потоком по сетке
         for (int i = 0; i < project.Controls.Count; i++)
         {
             project.Controls[i].Col = i % Math.Max(1, project.GridCols);
@@ -880,7 +1167,7 @@ public sealed class MainViewModel : ObservableObject
         ReloadProjectsList();
         LoadProject(name);
         StatusLine = empty
-            ? $"Проект «{name}» создан без шаблона — добавляйте кнопки кнопками над палитрой"
+            ? $"Проект «{name}» создан без шаблона — перетаскивайте плитки «Кнопка»/«Крутилка»"
             : $"Проект «{name}» создан из шаблона «{tpl!.Name}»";
     }
 
@@ -895,6 +1182,7 @@ public sealed class MainViewModel : ObservableObject
             IsDirty = false;
             _selectedField = null;
             _selectedTrigger = null;
+            _extraSelected.Clear();
             Field.Clear();
             Palette.Clear();
             UpdateVisuals();
@@ -903,7 +1191,13 @@ public sealed class MainViewModel : ObservableObject
             CommandManager.InvalidateRequerySuggested();
         }
         ReloadProjectsList();
-        if (_projects.Count > 0 && _current is null) LoadProject(_projects[0].Name);
+        if (_projects.Count > 0 && _current is null)
+        {
+            var last = Storage.Settings.LastProject;
+            LoadProject(last is not null && _projects.Any(p => string.Equals(p.Name, last, StringComparison.OrdinalIgnoreCase))
+                ? last
+                : _projects[0].Name);
+        }
         StatusLine = $"Проект «{name}» удалён";
     }
 
@@ -928,7 +1222,6 @@ public sealed class MainViewModel : ObservableObject
         RequestClose?.Invoke();
     }
 
-    /// <summary>Вызывается окном при попытке закрытия: true — закрывать можно.</summary>
     public bool TryClose()
     {
         if (!IsDirty) return true;
@@ -938,7 +1231,11 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Устройство / таймер ----------
 
-    public void TickDevice() => _device.Tick();
+    public void TickDevice()
+    {
+        _device.Tick();
+        _observer.Tick();
+    }
 
     public bool DeviceOk
     {
@@ -950,6 +1247,14 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _deviceText;
         private set => Set(ref _deviceText, value);
+    }
+
+    private void ApplyDeviceText()
+    {
+        _deviceTextRaw = _deviceOk
+            ? $"Подключено: {_selectedDevice?.Label ?? "макропад"}"
+            : "Устройство не подключено";
+        DeviceText = LangService.T(_deviceTextRaw);
     }
 
     public bool IsConnected => _device.IsConnected;
@@ -969,13 +1274,43 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Смена категории каталога (вызывается из окна).</summary>
     public void SetCategory(string category) => Category = category;
 
     public bool KeysVisible => _category == "Keys";
     public bool MediaVisible => _category == "Media";
     public bool MouseVisible => _category == "Mouse";
     public bool LedVisible => _category == "Led";
+
+    // ---------- Фильтр каталога клавиш ----------
+
+    public string KeyFilter
+    {
+        get => _keyFilter;
+        set
+        {
+            if (Set(ref _keyFilter, value)) Raise(nameof(FilteredKeyGroups));
+        }
+    }
+
+    public Catalog.KeyGroup[] FilteredKeyGroups
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_keyFilter)) return Catalog.KeyGroups;
+            var f = _keyFilter.Trim();
+            var list = new List<Catalog.KeyGroup>();
+            foreach (var g in Catalog.KeyGroups)
+            {
+                var matched = g.Rows.SelectMany(r => r)
+                    .Where(k => k.Contains(f, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                if (matched.Length == 0) continue;
+                var rows = matched.Chunk(8).Select(c => c.ToArray()).ToArray();
+                list.Add(new Catalog.KeyGroup { Title = g.Title, Rows = rows });
+            }
+            return list.ToArray();
+        }
+    }
 
     // ---------- Модификаторы (чипсы) ----------
 
@@ -990,10 +1325,32 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Тексты/статус ----------
 
+    public void Notify(string message)
+    {
+        Storage.Log(message);
+        StatusLine = message;
+    }
+
+    /// <summary>Смена языка — перевести текущие текстовые поля.</summary>
+    public void RefreshLanguage()
+    {
+        StatusLine = _statusRaw;
+        ApplyDeviceText();
+        Raise(nameof(LangButtonText));
+        UpdateVisuals();
+    }
+
+    /// <summary>Текст кнопки переключения языка (RU ⇄ EN).</summary>
+    public string LangButtonText => LangService.IsEnglish ? "EN" : "RU";
+
     public string StatusLine
     {
         get => _statusLine;
-        private set => Set(ref _statusLine, value);
+        private set
+        {
+            _statusRaw = value;
+            Set(ref _statusLine, LangService.T(value));
+        }
     }
 
     public bool IsDirty
@@ -1012,8 +1369,8 @@ public sealed class MainViewModel : ObservableObject
         get
         {
             if (_selectedField is null || _selectedTrigger is null)
-                return "Выберите кнопку в поле слева";
-            return $"{_selectedField.Model.Label} · {_selectedTrigger.Title} · слой {_currentLayer}";
+                return LangService.T("Выберите кнопку в поле слева");
+            return LangService.T($"{_selectedField.Model.Label} · {_selectedTrigger.Title} · слой {_currentLayer}");
         }
     }
 
@@ -1023,7 +1380,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (_selectedField is null || _selectedTrigger is null) return "";
             var a = _selectedField.Model.GetAssignment(_currentLayer, _selectedTrigger.TriggerId);
-            return a is null ? "Не назначено — выберите действие" : a.Display();
+            return a is null ? LangService.T("Не назначено — выберите действие") : a.Display();
         }
     }
 
@@ -1039,7 +1396,7 @@ public sealed class MainViewModel : ObservableObject
     {
         foreach (var item in Field)
         {
-            item.IsSelected = ReferenceEquals(item, _selectedField);
+            item.IsSelected = ReferenceEquals(item, _selectedField) || _extraSelected.Contains(item.Model.Id);
             item.RaisePosition();
             foreach (var t in item.Triggers)
             {
@@ -1060,5 +1417,12 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(GridCols)); Raise(nameof(GridRows));
         Raise(nameof(SelectedGridPreset));
         Raise(nameof(GridPresetIndex));
+        Raise(nameof(PassportTemplateName));
+        Raise(nameof(PassportAssignedText));
+        Raise(nameof(PassportLayers));
+        Raise(nameof(PassportUpdated));
+        Raise(nameof(PassportBinding));
+        Raise(nameof(PassportSnapshots));
+        Raise(nameof(ObservedVerdict));
     }
 }

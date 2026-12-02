@@ -6,7 +6,14 @@ using MiniKeyboard.Models;
 
 namespace MiniKeyboard.Services;
 
-/// <summary>JSON-хранилище в %APPDATA%\MiniKeyboard (projects / drafts / templates / logs).</summary>
+public sealed class AppSettings
+{
+    public string? LastProject { get; set; }
+    public string Theme { get; set; } = "dark";
+    public string Language { get; set; } = "ru";
+}
+
+/// <summary>JSON-хранилище в %APPDATA%\MiniKeyboard (projects / drafts / templates / snapshots / logs / settings).</summary>
 public static class Storage
 {
     public static readonly string Root =
@@ -16,6 +23,7 @@ public static class Storage
     public static readonly string DraftsDir = Path.Combine(Root, "drafts");
     public static readonly string TemplatesDir = Path.Combine(Root, "templates");
     public static readonly string LogsDir = Path.Combine(Root, "logs");
+    public static readonly string SnapshotsDir = Path.Combine(Root, "snapshots");
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -32,6 +40,33 @@ public static class Storage
         Directory.CreateDirectory(DraftsDir);
         Directory.CreateDirectory(TemplatesDir);
         Directory.CreateDirectory(LogsDir);
+        Directory.CreateDirectory(SnapshotsDir);
+        LoadSettings();
+    }
+
+    // ---------- Настройки ----------
+
+    public static AppSettings Settings { get; private set; } = new();
+
+    private static string SettingsPath => Path.Combine(Root, "settings.json");
+
+    private static void LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+                Settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new AppSettings();
+        }
+        catch { Settings = new AppSettings(); }
+    }
+
+    public static void SaveSettings()
+    {
+        lock (IoLock)
+        {
+            try { File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Settings, JsonOpts)); }
+            catch (Exception ex) { Log($"ОШИБКА настроек: {ex.Message}"); }
+        }
     }
 
     // ---------- Проекты ----------
@@ -82,9 +117,11 @@ public static class Storage
         var tmp = path + ".tmp";
         lock (IoLock)
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(project, JsonOpts));
+            File.WriteAllText(tmp, SerializeProject(project));
             File.Move(tmp, path, overwrite: true);
         }
+        Settings.LastProject = project.Name;
+        SaveSettings();
         Log($"Сохранён проект «{project.Name}» ({project.Controls.Count} элементов)");
     }
 
@@ -97,7 +134,22 @@ public static class Storage
             var draft = DraftPath(name);
             if (File.Exists(draft)) File.Delete(draft);
         }
+        if (string.Equals(Settings.LastProject, name, StringComparison.OrdinalIgnoreCase))
+        {
+            Settings.LastProject = null;
+            SaveSettings();
+        }
         Log($"Удалён проект «{name}»");
+    }
+
+    // ---------- Сериализация (для undo/redo, экспорта) ----------
+
+    public static string SerializeProject(Project p) => JsonSerializer.Serialize(p, JsonOpts);
+
+    public static Project? DeserializeProject(string json)
+    {
+        try { return JsonSerializer.Deserialize<Project>(json, JsonOpts); }
+        catch (Exception ex) { Log($"ОШИБКА десериализации: {ex.Message}"); return null; }
     }
 
     // ---------- Черновики (автосохранение) ----------
@@ -107,10 +159,7 @@ public static class Storage
         var path = DraftPath(project.Name);
         lock (IoLock)
         {
-            try
-            {
-                File.WriteAllText(path, JsonSerializer.Serialize(project, JsonOpts));
-            }
+            try { File.WriteAllText(path, SerializeProject(project)); }
             catch (Exception ex) { Log($"ОШИБКА черновика: {ex.Message}"); }
         }
     }
@@ -133,6 +182,68 @@ public static class Storage
             var path = DraftPath(name);
             if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    // ---------- Снапшоты заливок (история прошитых конфигураций) ----------
+
+    public sealed record SnapshotInfo(string Path, DateTime When);
+
+    public static SnapshotInfo SaveFlashSnapshot(Project project)
+    {
+        var when = DateTime.Now;
+        var file = $"{Sanitize(project.Name)}__{when:yyyyMMdd_HHmmss}.json";
+        var path = Path.Combine(SnapshotsDir, file);
+        lock (IoLock)
+        {
+            File.WriteAllText(path, SerializeProject(project));
+        }
+        Log($"Снапшот заливки «{project.Name}» → {file}");
+        return new SnapshotInfo(path, when);
+    }
+
+    public static List<SnapshotInfo> ListSnapshots(string projectName)
+    {
+        var prefix = Sanitize(projectName) + "__";
+        var list = new List<SnapshotInfo>();
+        lock (IoLock)
+        {
+            foreach (var file in Directory.EnumerateFiles(SnapshotsDir, prefix + "*.json"))
+            {
+                var info = new FileInfo(file);
+                list.Add(new SnapshotInfo(file, info.LastWriteTime));
+            }
+        }
+        return list.OrderByDescending(s => s.When).ToList();
+    }
+
+    public static Project? LoadSnapshot(string path)
+    {
+        lock (IoLock)
+        {
+            if (!File.Exists(path)) return null;
+            try { return JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts); }
+            catch (Exception ex) { Log($"ОШИБКА снапшота: {ex.Message}"); return null; }
+        }
+    }
+
+    // ---------- Экспорт / импорт ----------
+
+    public static void ExportProject(Project project, string path)
+    {
+        File.WriteAllText(path, SerializeProject(project));
+        Log($"Экспорт «{project.Name}» → {path}");
+    }
+
+    public static Project? ImportProject(string path)
+    {
+        try
+        {
+            var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
+            if (p is not { Name.Length: > 0 }) { Log("Импорт: файл не похож на проект"); return null; }
+            Log($"Импорт проекта «{p.Name}» из {Path.GetFileName(path)}");
+            return p;
+        }
+        catch (Exception ex) { Log($"ОШИБКА импорта: {ex.Message}"); return null; }
     }
 
     // ---------- Шаблоны (встроенные + пользовательские) ----------

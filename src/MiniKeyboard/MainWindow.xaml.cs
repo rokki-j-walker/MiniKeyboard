@@ -50,12 +50,19 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         if (PresentationSource.FromVisual(this) is HwndSource src)
+        {
             src.AddHook(WindowProc);
+            _vm.InitObserver(src.Handle); // Raw Input: наблюдение за нажатиями макропада
+        }
     }
 
     private IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == 0x0024) // WM_GETMINMAXINFO
+        if (msg == 0x00FF) // WM_INPUT — наблюдатель (сверка с проектом, ничего не пишет)
+        {
+            _vm.OnRawInput(lParam);
+        }
+        else if (msg == 0x0024) // WM_GETMINMAXINFO
         {
             var mmi = Marshal.PtrToStructure<NativeMinMaxInfo>(lParam);
             IntPtr monitor = MonitorFromWindow(hwnd, 0x00000002); // MONITOR_DEFAULTTONEAREST
@@ -93,9 +100,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _vm;
         _vm.RequestClose += () => Close();
+        _vm.RequestExport += ShowExportDialog;
+        _vm.RequestImport += ShowImportDialog;
         _vm.PropertyChanged += OnVmPropertyChanged;
         DragDrop.AddGiveFeedbackHandler(PaletteList, OnGiveFeedback);
         DragDrop.AddGiveFeedbackHandler(FieldItems, OnGiveFeedback);
+
+        ThemeService.Apply(Storage.Settings.Theme == "light"); // восстановить тему из настроек
 
         _timer = new System.Windows.Threading.DispatcherTimer
         {
@@ -207,7 +218,11 @@ public partial class MainWindow : Window
     {
         if (_dragActive) return;
         if ((sender as FrameworkElement)?.DataContext is FieldItemVM item)
-            _vm.SelectField(item);
+        {
+            // Ctrl+клик — множественный выбор (групповое удаление Delete)
+            if (Keyboard.Modifiers == ModifierKeys.Control) _vm.ToggleExtraSelection(item);
+            else _vm.SelectField(item);
+        }
     }
 
     private void Trigger_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -592,5 +607,64 @@ public partial class MainWindow : Window
             _position = position;
             InvalidateArrange();
         }
+    }
+
+    // ================= Клавиатура: Delete / Undo / Redo =================
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.OriginalSource is TextBox) return; // не мешать редактированию текста
+
+        if (e.Key == Key.Delete)
+        {
+            if (_vm.DeleteSelectedControl()) e.Handled = true;
+            return;
+        }
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            if (e.Key == Key.Z) // Ctrl+Z — отмена, Ctrl+Shift+Z — повтор
+            {
+                var cmd = shift ? _vm.RedoCommand : _vm.UndoCommand;
+                if (cmd.CanExecute(null)) { cmd.Execute(null); e.Handled = true; }
+            }
+            else if (e.Key == Key.Y && !shift) // Ctrl+Y — повтор
+            {
+                if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); e.Handled = true; }
+            }
+        }
+    }
+
+    // ================= Экспорт / импорт проекта =================
+
+    private void ShowExportDialog()
+    {
+        if (_vm.CurrentProjectName is null) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = _vm.CurrentProjectName,
+            Filter = "Проект MiniKeyboard (*.json)|*.json|Все файлы (*.*)|*.*",
+            DefaultExt = ".json",
+        };
+        if (dlg.ShowDialog(this) == true) _vm.ExportCurrent(dlg.FileName);
+    }
+
+    private void ShowImportDialog()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Проект MiniKeyboard (*.json)|*.json|Все файлы (*.*)|*.*",
+            DefaultExt = ".json",
+        };
+        if (dlg.ShowDialog(this) == true) _vm.ImportFrom(dlg.FileName);
+    }
+
+    // ================= Крестик ✕ на карточке =================
+
+    private void CardDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FieldItemVM item)
+            _vm.RemoveControlFromField(item.Model.Id);
     }
 }
