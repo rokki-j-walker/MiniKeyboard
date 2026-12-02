@@ -33,16 +33,19 @@ dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
 
 `%APPDATA%\MiniKeyboard\` — `projects\`, `drafts\`, `templates\`, `snapshots\`, `langs\`, `logs\`, `settings.json`.
 
+Имена файлов проектов/шаблонов содержат короткий хэш имени (`name-<hash8>.json`) — разные имена не конфликтуют; битые JSON уходят в подпапку `corrupt\`; рядом с проектом хранится `.bak`.
+
 ## Структура
 
-- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel;
-- `src/MiniKeyboard.WinForms/` — основной UI 0.1.0 (owner-draw поле/каталог/палитра);
-- `src/MiniKeyboard/` — WPF 0.0.3 fallback;
+- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel (в решении);
+- `src/MiniKeyboard.WinForms/` — основной UI 0.1.0 (owner-draw поле/каталог/палитра, редактор шаблонов);
+- `src/MiniKeyboard/` — WPF 0.0.3 fallback (заморожен);
 - `tests/MiniKeyboard.Tests/` — xUnit;
-- `tools/launch-test.ps1` — запуск на втором экране и скриншот.
+- `tools/launch-test.ps1` — запуск на втором экране и скриншот;
+- `Directory.Build.props` — единая версия проекта (0.1.0).
 
 ## Документация
 
 База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-02.md`.
 
-> **Известные ограничения:** `MiniKeyboard.Core` пока не добавлен в `MiniKeyboard.sln`; локализация и вёрстка WinForms имеют подтверждённые дефекты; «Сверка с устройством» требует исправления Raw Input. Подробности и планы — в Obsidian `Планы и задачи.md`.
+> **Известные ограничения:** «Сверка с устройством» — наблюдение, не readback (команды чтения нет); полный паритет вёрстки и переводов проверяется живым прогоном. Подробности и планы — в Obsidian `Планы и задачи.md`.
