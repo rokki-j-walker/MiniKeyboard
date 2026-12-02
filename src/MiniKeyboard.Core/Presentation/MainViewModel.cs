@@ -163,6 +163,18 @@ public sealed class MainViewModel : ObservableObject
     // undo/redo (снимки состояния в JSON)
     private readonly Stack<string> _undo = new();
     private readonly Stack<string> _redo = new();
+
+    /// <summary>Максимум снимков в истории (MK-07): защита от неограниченного роста.</summary>
+    private const int MaxUndoSteps = 100;
+
+    /// <summary>Ограничить стек истории, отбросив самые старые снимки сверху (MK-07.1).</summary>
+    private static void TrimStack(Stack<string> s)
+    {
+        if (s.Count <= MaxUndoSteps) return;
+        var keep = s.Take(MaxUndoSteps).ToArray(); // Take идёт от верхушки (самые новые)
+        s.Clear();
+        for (int i = keep.Length - 1; i >= 0; i--) s.Push(keep[i]); // восстановить порядок
+    }
     private string _lastState = "";
 
     // наблюдатель (сверка «что залито»)
@@ -775,7 +787,11 @@ public sealed class MainViewModel : ObservableObject
         }
 
         if (col < 0 || row < 0)
-            (col, row) = FindFreeCell();
+        {
+            var free = FindFreeCell();
+            if (free is null) { Notify($"Поле заполнено ({GridCols}×{GridRows}) — элемент не добавлен. Увеличьте сетку."); return; }
+            (col, row) = free.Value;
+        }
         col = Math.Clamp(col, 0, GridCols - 1);
         row = Math.Clamp(row, 0, GridRows - 1);
 
@@ -826,7 +842,13 @@ public sealed class MainViewModel : ObservableObject
         }
         if (col < 0 || row < 0)
         {
-            (col, row) = FindFreeCell();
+            var free = FindFreeCell();
+            if (free is null)
+            {
+                Notify($"Поле заполнено ({GridCols}×{GridRows}) — элемент не добавлен. Увеличьте сетку или освободите ячейку.");
+                return;
+            }
+            (col, row) = free.Value;
         }
         else
         {
@@ -837,12 +859,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (kind == ControlKind.Button)
         {
-            int max = _current.Controls
-                .Where(c => c.Kind == ControlKind.Button && c.Slots[0] is not null)
-                .Select(c => c.Slots[0]!.Value)
-                .DefaultIfEmpty(0)
-                .Max();
-            int slot = max + 1;
+            int slot = SlotAllocator.NextButtonSlot(_current.Controls);
             var ctrl = new ProjectControl
             {
                 Id = "mb" + Guid.NewGuid().ToString("N")[..8],
@@ -856,18 +873,17 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
-            int encCount = _current.Controls.Count(c => c.Kind == ControlKind.Encoder);
-            int b = 13 + encCount * 3;
+            var slots = SlotAllocator.NextEncoderSlots(_current.Controls); // MK-06: первый свободный блок 13+3k
             var ctrl = new ProjectControl
             {
                 Id = "me" + Guid.NewGuid().ToString("N")[..8],
-                Label = $"Крутилка {encCount + 1}", Kind = ControlKind.Encoder,
-                Slots = new int?[] { b, b + 1, b + 2 }, Col = col, Row = row,
+                Label = $"Крутилка {slots[0] - 12}", Kind = ControlKind.Encoder,
+                Slots = slots.Select(s => (int?)s).ToArray(), Col = col, Row = row,
             };
             _current.Controls.Add(ctrl);
             AddFieldItem(ctrl);
             MarkDirty();
-            StatusLine = $"{ctrl.Label} добавлена (слоты {b}/{b + 1}/{b + 2}) → {col + 1}×{row + 1}";
+            StatusLine = $"{ctrl.Label} добавлена (слоты {slots[0]}/{slots[1]}/{slots[2]}) → {col + 1}×{row + 1}";
         }
     }
 
@@ -963,21 +979,17 @@ public sealed class MainViewModel : ObservableObject
                 ctrl = CloneControl(src);
                 if (src.Kind == ControlKind.Button)
                 {
-                    int max = _current.Controls
-                        .Where(c => c.Kind == ControlKind.Button && c.Slots[0] is not null)
-                        .Select(c => c.Slots[0]!.Value).DefaultIfEmpty(0).Max();
-                    int slot = max + 1;
+                    int slot = SlotAllocator.NextButtonSlot(_current.Controls); // MK-06
                     ctrl.Id = "mb" + Guid.NewGuid().ToString("N")[..8];
                     ctrl.Label = $"Кнопка {slot}";
                     ctrl.Slots = new int?[] { slot };
                 }
                 else
                 {
-                    int encCount = _current.Controls.Count(c => c.Kind == ControlKind.Encoder);
-                    int b = 13 + encCount * 3;
+                    var slots = SlotAllocator.NextEncoderSlots(_current.Controls); // MK-06
                     ctrl.Id = "me" + Guid.NewGuid().ToString("N")[..8];
-                    ctrl.Label = $"Крутилка {encCount + 1}";
-                    ctrl.Slots = new int?[] { b, b + 1, b + 2 };
+                    ctrl.Label = $"Крутилка {slots[0] - 12}";
+                    ctrl.Slots = slots.Select(s => (int?)s).ToArray();
                 }
             }
             else
@@ -987,7 +999,9 @@ public sealed class MainViewModel : ObservableObject
                 ctrl = CloneControl(src);
             }
 
-            (ctrl.Col, ctrl.Row) = FindFreeCell();
+            var free = FindFreeCell(); // MK-06: null = места нет
+            if (free is null) { skipped++; continue; }
+            (ctrl.Col, ctrl.Row) = free.Value;
             _current.Controls.Add(ctrl);
             AddFieldItem(ctrl);
             pasted++;
@@ -1058,17 +1072,9 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{ctrl.Label} → ячейка {col + 1}×{row + 1}";
     }
 
-    private (int Col, int Row) FindFreeCell()
-    {
-        if (_current is null) return (0, 0);
-        int cols = Math.Max(1, GridCols), rows = Math.Max(1, GridRows);
-        for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++)
-                if (_current.Controls.All(x => x.Col != c || x.Row != r))
-                    return (c, r);
-        int n = _current.Controls.Count;
-        return (n % cols, n / cols);
-    }
+    /// <summary>Первая свободная ячейка или null (MK-06: места нет — отказ, не дубль).</summary>
+    private (int Col, int Row)? FindFreeCell()
+        => _current is null ? null : GridAllocator.FindFreeCell(_current.Controls, GridCols, GridRows);
 
     private void FreeCellIfOccupied(int col, int row, ProjectControl? except)
     {
@@ -1076,7 +1082,13 @@ public sealed class MainViewModel : ObservableObject
         var occupant = _current.Controls.FirstOrDefault(
             c => !ReferenceEquals(c, except) && c.Col == col && c.Row == row);
         if (occupant is null) return;
-        var (fc, fr) = FindFreeCell();
+        var free = FindFreeCell();
+        if (free is null)
+        {
+            // поле заполнено целиком — некуда двигать; оставляем, EnsureNoOverlaps разведёт/залогирует
+            return;
+        }
+        var (fc, fr) = free.Value;
         if (fc == col && fr == row)
         {
             for (int r = 0; r < GridRows && fc == col && fr == row; r++)
@@ -1116,7 +1128,12 @@ public sealed class MainViewModel : ObservableObject
                         placed = true;
                         moved++;
                     }
-            if (!placed) taken.Add((c.Col, c.Row)); // поле заполнено целиком — остаёмся где есть
+            if (!placed)
+            {
+                // MK-06: поле физически переполнено — дубль не развести, честно логируем
+                taken.Add((c.Col, c.Row));
+                Storage.Log($"EnsureNoOverlaps: нет свободной ячейки для «{c.Label}» ({_current.Controls.Count} элементов на {cols}×{rows}) — увеличьте сетку");
+            }
         }
 
         if (moved > 0)
@@ -1130,6 +1147,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null || _undo.Count == 0) { StatusLine = "Отменять нечего"; return; }
         _redo.Push(_lastState);
+        TrimStack(_redo); // MK-07
         var restored = Storage.DeserializeProject(_undo.Pop());
         if (restored is null) return;
         _current = restored;
@@ -1147,6 +1165,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_current is null || _redo.Count == 0) { StatusLine = "Возвращать нечего"; return; }
         _undo.Push(_lastState);
+        TrimStack(_undo); // MK-07
         var restored = Storage.DeserializeProject(_redo.Pop());
         if (restored is null) return;
         _current = restored;
@@ -1168,11 +1187,12 @@ public sealed class MainViewModel : ObservableObject
         if (_lastState.Length > 0)
         {
             _undo.Push(_lastState);
+            TrimStack(_undo); // MK-07: история ограничена
             _redo.Clear();
         }
         _lastState = Storage.SerializeProject(_current);
         IsDirty = true;
-        Storage.SaveDraft(_current);
+        Storage.SaveDraft(_current); // MK-07: запись отложенная (debounce в Storage)
         UpdateVisuals();
         RelayCommand.InvalidateRequerySuggested();
     }

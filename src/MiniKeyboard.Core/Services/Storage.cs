@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Channels;
 using MiniKeyboard.Models;
 
 namespace MiniKeyboard.Services;
@@ -13,7 +14,12 @@ public sealed class AppSettings
     public string Language { get; set; } = "ru";
 }
 
-/// <summary>JSON-хранилище в %APPDATA%\MiniKeyboard (projects / drafts / templates / snapshots / logs / settings).</summary>
+/// <summary>
+/// JSON-хранилище в %APPDATA%\MiniKeyboard (projects / drafts / templates / snapshots / logs / settings).
+/// MK-05: имена файлов с хэшем (нет коллизий «a:b»/«a?b» → «a_b.json»), битые файлы
+/// уходят в карантин corrupt/, перезапись проекта — с .bak и проверкой целостности,
+/// лог пишется фоновым потребителем канала (не блокирует UI).
+/// </summary>
 public static class Storage
 {
     public static readonly string Root =
@@ -34,6 +40,24 @@ public static class Storage
 
     private static readonly object IoLock = new();
 
+    // ---------- Фоновая запись лога (MK-05): UI только кладёт строку в канал ----------
+
+    private static readonly Channel<string> LogChannel = Channel.CreateUnbounded<string>(
+        new UnboundedChannelOptions { SingleReader = true });
+
+    private static readonly Task LogTask = Task.Run(async () =>
+    {
+        await foreach (var text in LogChannel.Reader.ReadAllAsync())
+        {
+            try
+            {
+                var file = Path.Combine(LogsDir, $"app-{DateTime.Now:yyyyMMdd}.log");
+                File.AppendAllText(file, text + Environment.NewLine);
+            }
+            catch { /* лог не критичен */ }
+        }
+    });
+
     static Storage()
     {
         Directory.CreateDirectory(ProjectsDir);
@@ -42,6 +66,14 @@ public static class Storage
         Directory.CreateDirectory(LogsDir);
         Directory.CreateDirectory(SnapshotsDir);
         LoadSettings();
+
+        // дописать хвост лога и отложенный черновик при выходе
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { FlushDraft(); } catch { /* не критично */ }
+            LogChannel.Writer.TryComplete();
+            try { LogTask.Wait(2000); } catch { /* не критично */ }
+        };
     }
 
     // ---------- Настройки ----------
@@ -76,7 +108,7 @@ public static class Storage
         var result = new List<Project>();
         lock (IoLock)
         {
-            foreach (var file in Directory.EnumerateFiles(ProjectsDir, "*.json"))
+            foreach (var file in Directory.EnumerateFiles(ProjectsDir, "*.json").ToList())
             {
                 try
                 {
@@ -86,6 +118,7 @@ public static class Storage
                 catch (Exception ex)
                 {
                     Log($"ОШИБКА чтения {Path.GetFileName(file)}: {ex.Message}");
+                    Quarantine(file); // MK-05: битый файл не теряем, убираем из выдачи
                 }
             }
         }
@@ -94,17 +127,23 @@ public static class Storage
 
     public static Project? Load(string name)
     {
-        var path = ProjectPath(name);
+        string? path;
+        lock (IoLock) path = ResolveExisting(name, ProjectsDir, "json");
+        if (path is null) return null;
         lock (IoLock)
         {
-            if (!File.Exists(path)) return null;
             try
             {
-                return JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
+                var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
+                // файл мог принадлежать другому проекту из старой коллизии имён — не отдаём чужое
+                if (p is null || !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return null;
+                return p;
             }
             catch (Exception ex)
             {
                 Log($"ОШИБКА чтения проекта {name}: {ex.Message}");
+                Quarantine(path);
                 return null;
             }
         }
@@ -113,12 +152,39 @@ public static class Storage
     public static void Save(Project project)
     {
         project.UpdatedUtc = DateTime.UtcNow;
-        var path = ProjectPath(project.Name);
-        var tmp = path + ".tmp";
+        var modern = ModernPath(ProjectsDir, project.Name, "json");
+        var legacy = LegacyPath(ProjectsDir, project.Name, "json");
+        var tmp = modern + ".tmp";
         lock (IoLock)
         {
-            File.WriteAllText(tmp, SerializeProject(project));
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                var json = SerializeProject(project);
+
+                // проверка целостности до замены (MK-05)
+                Project? check;
+                try { check = JsonSerializer.Deserialize<Project>(json, JsonOpts); }
+                catch (Exception ex) { Log($"ОШИБКА проверки целостности «{project.Name}»: {ex.Message}"); return; }
+                if (check is null || !string.Equals(check.Name, project.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log($"ОШИБКА проверки целостности «{project.Name}»: десериализация не прошла — файл не обновлён");
+                    return;
+                }
+
+                if (File.Exists(modern)) File.Copy(modern, modern + ".bak", overwrite: true); // откат при порче
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, modern, overwrite: true);
+
+                // миграция: старый файл (без хэша) с тем же именем проекта убираем
+                if (File.Exists(legacy) && LegacyMatches(legacy, project.Name))
+                    File.Delete(legacy);
+            }
+            catch (Exception ex)
+            {
+                Log($"ОШИБКА сохранения «{project.Name}»: {ex.Message}");
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* мусор не критичен */ }
+                return;
+            }
         }
         Settings.LastProject = project.Name;
         SaveSettings();
@@ -129,10 +195,10 @@ public static class Storage
     {
         lock (IoLock)
         {
-            var path = ProjectPath(name);
-            if (File.Exists(path)) File.Delete(path);
-            var draft = DraftPath(name);
-            if (File.Exists(draft)) File.Delete(draft);
+            TryDelete(ModernPath(ProjectsDir, name, "json"));
+            var legacy = LegacyPath(ProjectsDir, name, "json");
+            if (File.Exists(legacy) && LegacyMatches(legacy, name)) TryDelete(legacy);
+            DeleteDraftCore(name);
         }
         if (string.Equals(Settings.LastProject, name, StringComparison.OrdinalIgnoreCase))
         {
@@ -152,26 +218,64 @@ public static class Storage
         catch (Exception ex) { Log($"ОШИБКА десериализации: {ex.Message}"); return null; }
     }
 
-    // ---------- Черновики (автосохранение) ----------
+    // ---------- Черновики (автосохранение, debounce — MK-07) ----------
 
+    private static Timer? _draftTimer;
+    private static string? _draftName;
+    private static string? _draftJson;
+
+    /// <summary>
+    /// Отложенная запись черновика: сериализация — сразу на вызывающем (UI) потоке,
+    /// запись на диск — через 750 мс, с отменой при новом изменении/удалении (MK-07.3).
+    /// </summary>
     public static void SaveDraft(Project project)
     {
-        var path = DraftPath(project.Name);
+        var name = project.Name;
+        var json = SerializeProject(project);
         lock (IoLock)
         {
-            try { File.WriteAllText(path, SerializeProject(project)); }
+            _draftName = name;
+            _draftJson = json;
+            if (_draftTimer is null)
+                _draftTimer = new Timer(_ => FlushDraftCore(), null, 750, Timeout.Infinite);
+            else
+                _draftTimer.Change(750, Timeout.Infinite);
+        }
+    }
+
+    /// <summary>Немедленно записать отложенный черновик (если есть).</summary>
+    public static void FlushDraft()
+    {
+        lock (IoLock) { _draftTimer?.Change(Timeout.Infinite, Timeout.Infinite); }
+        FlushDraftCore();
+    }
+
+    private static void FlushDraftCore()
+    {
+        lock (IoLock)
+        {
+            var name = _draftName;
+            var json = _draftJson;
+            _draftName = null;
+            _draftJson = null;
+            if (name is null || json is null) return;
+            try { File.WriteAllText(DraftPath(name), json); }
             catch (Exception ex) { Log($"ОШИБКА черновика: {ex.Message}"); }
         }
     }
 
     public static Project? LoadDraft(string name)
     {
-        var path = DraftPath(name);
         lock (IoLock)
         {
-            if (!File.Exists(path)) return null;
+            var path = ResolveExisting(name, DraftsDir, "json");
+            if (path is null) return null;
             try { return JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts); }
-            catch { return null; }
+            catch
+            {
+                Quarantine(path);
+                return null;
+            }
         }
     }
 
@@ -179,9 +283,18 @@ public static class Storage
     {
         lock (IoLock)
         {
-            var path = DraftPath(name);
-            if (File.Exists(path)) File.Delete(path);
+            _draftTimer?.Change(Timeout.Infinite, Timeout.Infinite); // отменить отложенную запись
+            _draftName = null;
+            _draftJson = null;
+            DeleteDraftCore(name);
         }
+    }
+
+    private static void DeleteDraftCore(string name)
+    {
+        TryDelete(DraftPath(name));
+        var legacy = LegacyPath(DraftsDir, name, "json");
+        if (File.Exists(legacy) && LegacyMatches(legacy, name)) TryDelete(legacy);
     }
 
     // ---------- Снапшоты заливок (история прошитых конфигураций) ----------
@@ -191,7 +304,7 @@ public static class Storage
     public static SnapshotInfo SaveFlashSnapshot(Project project)
     {
         var when = DateTime.Now;
-        var file = $"{Sanitize(project.Name)}__{when:yyyyMMdd_HHmmss}.json";
+        var file = FileStem(project.Name) + $"__{when:yyyyMMdd_HHmmss}.json";
         var path = Path.Combine(SnapshotsDir, file);
         lock (IoLock)
         {
@@ -203,15 +316,20 @@ public static class Storage
 
     public static List<SnapshotInfo> ListSnapshots(string projectName)
     {
-        var prefix = Sanitize(projectName) + "__";
         var list = new List<SnapshotInfo>();
         lock (IoLock)
         {
-            foreach (var file in Directory.EnumerateFiles(SnapshotsDir, prefix + "*.json"))
-            {
-                var info = new FileInfo(file);
-                list.Add(new SnapshotInfo(file, info.LastWriteTime));
-            }
+            // новый префикс (с хэшем) + легаси (без хэша) — старые снапшоты не теряем
+            var prefixes = new List<string> { FileStem(projectName) + "__" };
+            var legacyStem = Sanitize(projectName) + "__";
+            if (legacyStem != prefixes[0]) prefixes.Add(legacyStem);
+
+            foreach (var prefix in prefixes)
+                foreach (var file in Directory.EnumerateFiles(SnapshotsDir, prefix + "*.json"))
+                {
+                    var info = new FileInfo(file);
+                    list.Add(new SnapshotInfo(file, info.LastWriteTime));
+                }
         }
         return list.OrderByDescending(s => s.When).ToList();
     }
@@ -255,14 +373,18 @@ public static class Storage
 
         lock (IoLock)
         {
-            foreach (var file in Directory.EnumerateFiles(TemplatesDir, "*.json"))
+            foreach (var file in Directory.EnumerateFiles(TemplatesDir, "*.json").ToList())
             {
                 try
                 {
                     var t = JsonSerializer.Deserialize<DeviceTemplate>(File.ReadAllText(file), JsonOpts);
                     if (t is { Id.Length: > 0 }) byId[t.Id] = t; // пользовательский перекрывает встроенный
                 }
-                catch (Exception ex) { Log($"ОШИБКА шаблона {Path.GetFileName(file)}: {ex.Message}"); }
+                catch (Exception ex)
+                {
+                    Log($"ОШИБКА шаблона {Path.GetFileName(file)}: {ex.Message}");
+                    Quarantine(file);
+                }
             }
         }
         return byId.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -275,15 +397,7 @@ public static class Storage
     public static void Log(string line)
     {
         var text = $"{DateTime.Now:HH:mm:ss}  {line}";
-        lock (IoLock)
-        {
-            try
-            {
-                var file = Path.Combine(LogsDir, $"app-{DateTime.Now:yyyyMMdd}.log");
-                File.AppendAllText(file, text + Environment.NewLine);
-            }
-            catch { /* лог не критичен */ }
-        }
+        LogChannel.Writer.TryWrite(text); // фоновый потребитель пишет на диск (MK-05)
         lock (RecentLines)
         {
             RecentLines.Add(text);
@@ -296,10 +410,75 @@ public static class Storage
         lock (RecentLines) return RecentLines.ToList();
     }
 
-    // ---------- Утилиты ----------
+    // ---------- Утилиты (MK-05) ----------
 
-    private static string ProjectPath(string name) => Path.Combine(ProjectsDir, Sanitize(name) + ".json");
-    private static string DraftPath(string name) => Path.Combine(DraftsDir, Sanitize(name) + ".json");
+    /// <summary>
+    /// Имя файла = Sanitize(name)-&lt;FNV1a-хэш8&gt;: разные имена («a:b» и «a?b»)
+    /// больше не сваливаются в один «a_b.json». Хэш стабилен между запусками.
+    /// </summary>
+    private static string FileStem(string name)
+    {
+        unchecked
+        {
+            uint h = 2166136261; // FNV-1a 32
+            foreach (var b in System.Text.Encoding.UTF8.GetBytes(name))
+            {
+                h ^= b;
+                h *= 16777619;
+            }
+            return Sanitize(name) + "-" + h.ToString("x8");
+        }
+    }
+
+    private static string ModernPath(string dir, string name, string ext)
+        => Path.Combine(dir, FileStem(name) + "." + ext);
+
+    /// <summary>Путь старого образца (без хэша) — для чтения/миграции.</summary>
+    private static string LegacyPath(string dir, string name, string ext)
+        => Path.Combine(dir, Sanitize(name) + "." + ext);
+
+    /// <summary>Существующий файл: modern, иначе легаси; null — ничего нет.</summary>
+    private static string? ResolveExisting(string name, string dir, string ext)
+    {
+        var modern = ModernPath(dir, name, ext);
+        if (File.Exists(modern)) return modern;
+        var legacy = LegacyPath(dir, name, ext);
+        return File.Exists(legacy) ? legacy : null;
+    }
+
+    /// <summary>Легаси-файл действительно принадлежит этому проекту (не чужой из коллизии имён)?</summary>
+    private static bool LegacyMatches(string path, string name)
+    {
+        try
+        {
+            var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
+            return p is not null && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; } // битый легаси не трогаем при миграции — его уберёт LoadProjects
+    }
+
+    /// <summary>Битый JSON → в подпапку corrupt/ с timestamp; из выдачи исчезает, не удаляется.</summary>
+    private static void Quarantine(string file)
+    {
+        try
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(file)!, "corrupt");
+            Directory.CreateDirectory(dir);
+            var target = Path.Combine(dir,
+                Path.GetFileNameWithoutExtension(file) + $"-{DateTime.Now:yyyyMMdd_HHmmssfff}.json");
+            File.Move(file, target, overwrite: true);
+            Log($"Файл убран в карантин: {Path.GetFileName(file)} → corrupt/{Path.GetFileName(target)}");
+        }
+        catch (Exception ex) { Log($"ОШИБКА карантина {Path.GetFileName(file)}: {ex.Message}"); }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Log($"ОШИБКА удаления {Path.GetFileName(path)}: {ex.Message}"); }
+    }
+
+    private static string DraftPath(string name) => ModernPath(DraftsDir, name, "json");
 
     private static string Sanitize(string name)
     {
