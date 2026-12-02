@@ -440,6 +440,8 @@ public partial class MainWindow : Window
             {
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
                 Background = new SolidColorBrush(Color.FromArgb(55, 59, 130, 246)),
                 BorderBrush = (Brush)FindResource("B.Primary"),
                 BorderThickness = new Thickness(2),
