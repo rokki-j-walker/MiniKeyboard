@@ -2,8 +2,8 @@ namespace MiniKeyboard.Abstractions;
 
 /// <summary>
 /// Палитра тем (только данные: токен → hex/ARGB). Фреймворк-нейтральна:
-/// WPF-адаптер превращает в SolidColorBrush, WinForms — в Color.
-/// Токены повторяют ключи ресурсов WPF-темы (B.*).
+/// адаптер темы превращает токены в кисти/цвета конкретного UI.
+/// Токены повторяют ключи ресурсов темы (B.*).
 /// </summary>
 public static class ThemePalette
 {

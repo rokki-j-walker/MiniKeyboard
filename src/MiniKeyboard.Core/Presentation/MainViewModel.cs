@@ -41,7 +41,7 @@ public sealed class RelayCommand : ICommand
     public bool CanExecute(object? p) => _canExecute?.Invoke(p) ?? true;
     public void Execute(object? p) => _execute(p);
 
-    /// <summary>Замена WPF CommandManager: общий сигнал «пересчитать CanExecute».</summary>
+    /// <summary>Общий сигнал «пересчитать CanExecute» у всех команд.</summary>
     public static event EventHandler? RequerySuggested;
 
     public static void InvalidateRequerySuggested() => RequerySuggested?.Invoke(null, EventArgs.Empty);

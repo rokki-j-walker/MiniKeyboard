@@ -198,7 +198,7 @@ public sealed class PalettePanel : Panel
         if (idx >= 0) TileDoubleClicked?.Invoke(_items[idx].Def.Id);
     }
 
-    // ===== приём перетаскивания из поля = удаление (как в WPF) =====
+    // ===== приём перетаскивания из поля = удаление =====
 
     /// <summary>Элемент поля перетащили в палитру → удалить.</summary>
     public event Action<FieldItemVM>? FieldDropped;

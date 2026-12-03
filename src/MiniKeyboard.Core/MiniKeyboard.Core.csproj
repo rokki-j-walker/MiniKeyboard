@@ -4,7 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Без UseWPF/UseWindowsForms: Core не ссылается на UI-фреймворки -->
+    <!-- Core не ссылается на UI-фреймворки (только абстракции) -->
     <Description>Логика MiniKeyboard: модели, протокол, HID, хранение, ViewModel</Description>
   </PropertyGroup>
 

@@ -2,7 +2,7 @@ namespace MiniKeyboard.WinForms.Ui;
 
 /// <summary>
 /// «Призрак» перетаскивания: безрамочная topmost-форма, следует за курсором.
-/// Управляется из GiveFeedback (MoveGhost) — как WPF-Adorner.
+/// Управляется из GiveFeedback (MoveGhost) — следует за курсором.
 /// </summary>
 public sealed class DragGhostForm : Form
 {

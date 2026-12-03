@@ -4,7 +4,6 @@ namespace MiniKeyboard.WinForms.Ui;
 
 /// <summary>
 /// Список проектов (owner-draw): имя + шаблон, выделение, подсветка наведения.
-/// Один нативный ListBox вместо WPF-ItemsControl.
 /// </summary>
 public sealed class ProjectsList : ListBox
 {

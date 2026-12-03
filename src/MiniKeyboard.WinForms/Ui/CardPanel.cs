@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 
 namespace MiniKeyboard.WinForms.Ui;
 
-/// <summary>Карточка со скруглённой рамкой (аналог WPF Card): фон Surface, обводка Outline.</summary>
+/// <summary>Карточка со скруглённой рамкой: фон Surface, обводка Outline.</summary>
 public class CardPanel : Panel
 {
     public CardPanel()

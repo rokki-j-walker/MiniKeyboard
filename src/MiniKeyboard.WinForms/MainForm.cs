@@ -10,7 +10,7 @@ namespace MiniKeyboard.WinForms;
 /// <summary>
 /// Главное окно WinForms: кастомный заголовок, 3 колонки, подвал, оверлей-хост,
 /// таймер устройства, Raw Input. Вёрстка — ручной OnResize (фиксированные колонки
-/// 190 / * / 600 как в WPF-эталоне).
+/// 190 / * / 600).
 /// </summary>
 public partial class MainForm : Form
 {
@@ -356,7 +356,7 @@ public partial class MainForm : Form
         _passport = new CardPanel();
         _ppTitle = MakeSectionLabel("СВОДКА");
         _passport.Controls.Add(_ppTitle);
-        // как в WPF: ключи только у первых двух строк, остальные — на всю ширину
+        // ключи только у первых двух строк, остальные — на всю ширину
         string[] ppKeys = { "Шаблон:", "Назначено:" };
         foreach (var key in ppKeys)
         {
@@ -436,7 +436,7 @@ public partial class MainForm : Form
         // подписки на коллекции VM
         _vm.Projects.CollectionChanged += (_, _) => RefreshProjects();
         _vm.Palette.CollectionChanged += (_, _) => _palette.SetItems(_vm.Palette);
-        // перетащили элемент поля в палитру → удаление (как в WPF)
+        // перетащили элемент поля в палитру → удаление
         _palette.FieldDropped += item => _vm.RemoveControlFromField(item.Model.Id);
         RefreshProjects();
         _palette.SetItems(_vm.Palette);
@@ -801,7 +801,7 @@ public partial class MainForm : Form
     {
         _footer = new Panel { Height = FooterH, BackColor = _themeUi.Get("B.TitleBar") };
 
-        // кнопки слева (порядок как в WPF): заливка, отмена/повтор, экспорт/импорт, сброс, история
+        // кнопки слева: заливка, отмена/повтор, экспорт/импорт, сброс, история
         var btnSave = MakeFooterBtn("💾 Сохранить и залить", FlatButton.Variant.Primary, 205, _vm.SaveAndFlashCommand);
         TT(btnSave, "Сохранить проект и отправить раскладку на устройство (сначала покажет план заливки)");
         var btnUndo = MakeFooterBtn("↶ Отмена", FlatButton.Variant.Default, 90, _vm.UndoCommand);
@@ -1107,7 +1107,7 @@ public partial class MainForm : Form
             x += chipW + chipGap;
         }
 
-        // кнопка — всегда к правому краю; бейдж слева от неё (как в WPF)
+        // кнопка — всегда к правому краю; бейдж слева от неё
         _btnClearLayer.Location = new Point(Math.Max(x, w - btnW), y);
         UpdateDirtyBadge(compactBadge);
         int badgeRight = _btnClearLayer.Left - 10;

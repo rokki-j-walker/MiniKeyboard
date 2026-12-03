@@ -7,7 +7,7 @@ using MiniKeyboard.ViewModels;
 namespace MiniKeyboard.WinForms.Ui;
 
 /// <summary>
-/// Поле раскладки (аналог WPF- ItemsControl+Grid+ScrollViewer): сетка N×N с линиями,
+/// Поле раскладки: сетка N×N с линиями,
 /// карточки элементов, триггеры, выделение, подсветка ячейки при DnD,
 /// колесо = масштаб, СКМ = панорама. Всё рисуется в OnPaint (один контрол).
 /// </summary>

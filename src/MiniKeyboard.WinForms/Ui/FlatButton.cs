@@ -113,7 +113,7 @@ public sealed class FlatButton : Button
 
         if (!Enabled)
         {
-            // приглушение как opacity=0.45 в WPF
+            // приглушение цвета (примерно как opacity=0.45)
             if (bg.A == 255 || bg != Color.Transparent) bg = Blend(Color.Black, bg, 115);
             text = Blend(Color.Black, text, 115);
         }

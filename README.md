@@ -1,7 +1,9 @@
 # MiniKeyboard 0.1.0
 
 Конструктор и прошивальщик USB-макропадов семейства VID `0x1189` / PID `0x8890`.
-Основной интерфейс — **WinForms .NET 8**; WPF 0.0.3 оставлен как fallback. Общая логика — `MiniKeyboard.Core`, без сторонних NuGet-зависимостей.
+Интерфейс — **WinForms .NET 8** (единственный UI). Общая логика — `MiniKeyboard.Core`, без сторонних NuGet-зависимостей.
+
+> WPF-версия (0.0.3) удалена 2026-12-03: от неё сознательно отказались в пользу WinForms ради оперативности. Код сохранён в `archive/` (не в git), из решения исключён.
 
 ## Сборка и запуск
 
@@ -10,10 +12,11 @@ dotnet build MiniKeyboard.sln -c Debug
 dotnet run --project src\MiniKeyboard.WinForms\MiniKeyboard.WinForms.csproj
 ```
 
-WPF-fallback:
+Portable-сборка (self-contained, без установки):
 
 ```powershell
-dotnet run --project src\MiniKeyboard\MiniKeyboard.csproj
+.\tools\publish-portable.ps1
+# результат: artifacts\portable\MiniKeyboard.WinForms.exe
 ```
 
 ## Тесты
@@ -31,21 +34,24 @@ dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
 
 ## Данные
 
-`%APPDATA%\MiniKeyboard\` — `projects\`, `drafts\`, `templates\`, `snapshots\`, `langs\`, `logs\`, `settings.json`.
+`%APPDATA%\MiniKeyboard\` — `projects\`, `drafts\`, `templates\`, `snapshots\`, `logs\`, `settings.json`.
+
+**Языки** — папка `lang\` рядом с exe (MK-42): файлы `*.json` с переводами; выбранный язык хранится в `settings.json`; если файла языка из настроек нет — запуск на английском. При первом запуске создаются `ru.json` и `en.json`; старые файлы из `%APPDATA%\MiniKeyboard\langs\` мигрируются автоматически.
 
 Имена файлов проектов/шаблонов содержат короткий хэш имени (`name-<hash8>.json`) — разные имена не конфликтуют; битые JSON уходят в подпапку `corrupt\`; рядом с проектом хранится `.bak`.
 
 ## Структура
 
-- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel (в решении);
-- `src/MiniKeyboard.WinForms/` — основной UI 0.1.0 (owner-draw поле/каталог/палитра, редактор шаблонов);
-- `src/MiniKeyboard/` — WPF 0.0.3 fallback (заморожен);
+- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel;
+- `src/MiniKeyboard.WinForms/` — UI 0.1.0 (owner-draw поле/каталог/палитра, редактор шаблонов);
 - `tests/MiniKeyboard.Tests/` — xUnit;
 - `tools/launch-test.ps1` — запуск на втором экране и скриншот;
-- `Directory.Build.props` — единая версия проекта (0.1.0).
+- `tools/publish-portable.ps1` — portable-сборка;
+- `Directory.Build.props` — единая версия проекта (0.1.0);
+- `archive/` — архив (в том числе бывший WPF), не в git.
 
 ## Документация
 
 База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-03.md`.
 
-> **Известные ограничения (ревизия 2026-12-03):** динамическая локализация `{0}` и часть строк не работают (MK-30/31); строки-триггеры выше ACTION (MK-32); отмена заливки может считаться успехом (MK-33); Ctrl+Z в TextBox отменяет проект (MK-34); LoadSnapshot/Undo (MK-35); нет валидации JSON (MK-36); редактор шаблонов обрезан/не работает удаление (MK-37/38); WPF fallback сломан (MK-39); палитра скрывает плитки (MK-40). «Сверка» — наблюдение, не readback. Подробности — в Obsidian `Планы и задачи.md`.
+> **Известные ограничения:** «Сверка с устройством» — наблюдение, не readback (команды чтения конфига нет). Оставшиеся задачи ревизии 2026-12-03 (MK-30…MK-40) закрыты кодом; живая приёмка RU/EN/DPI и тесты — в Obsidian `Планы и задачи.md` (MK-26/MK-27).
