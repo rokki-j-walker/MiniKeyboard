@@ -1,0 +1,20 @@
+{
+  "Connected": "Подключено",
+  "Not connected": "Не подключено",
+  "Download": "Залить",
+  "Cancel": "Отмена",
+  "Layer1": "Слой1",
+  "Layer2": "Слой2",
+  "Layer3": "Слой3",
+  "Download success": "Заливка успешна",
+  "Download failed": "Заливка не удалась",
+  "Theme": "Тема",
+  "Language": "Язык",
+  "Light": "Светлая",
+  "Dark": "Тёмная",
+  "KEY": "Клавиши",
+  "Ctrl Shift Alt": "Модификаторы",
+  "Multimedia": "Мультимедиа",
+  "LED": "LED",
+  "Mouse": "Мышь"
+}

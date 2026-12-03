@@ -1,0 +1,125 @@
+namespace MiniKeyboard.Next.Services;
+
+/// <summary>
+/// Тёмная/светлая тема (требование заказчика — с самого начала).
+/// Чистая современная палитра вместо сиренево-зелёного оформления оригинала.
+/// </summary>
+public static class ThemeService
+{
+    public enum Kind { Light, Dark }
+
+    public static Kind Current { get; private set; } = Kind.Light;
+
+    /// <summary>Сменена тема — UI перерисовывает палитру.</summary>
+    public static event Action? Changed;
+
+    // ================= Светлая тема =================
+    // фон — мягкий серый, поверхности — белые, акцент — синий,
+    // кнопки — белые с рамкой, выбор — акцент (белый текст).
+
+    // ================= Тёмная тема =================
+    // фон — глубокий тёмно-синий, поверхности — светлее, акцент — яркий синий.
+
+    public static Color WindowBg => Current == Kind.Light
+        ? Color.FromArgb(241, 243, 247)   // #F1F3F7
+        : Color.FromArgb(14, 21, 36);      // #0E1524
+
+    public static Color Surface => Current == Kind.Light
+        ? Color.FromArgb(255, 255, 255)   // карточки/страницы — белые
+        : Color.FromArgb(23, 32, 51);      // #172033
+
+    public static Color MenuBg => Current == Kind.Light
+        ? Color.FromArgb(232, 236, 243)   // боковое меню
+        : Color.FromArgb(19, 27, 44);      // #131B2C
+
+    public static Color MenuHover => Current == Kind.Light
+        ? Color.FromArgb(216, 225, 240)
+        : Color.FromArgb(31, 42, 68);
+
+    /// <summary>Кнопка каталога/физическая кнопка в обычном состоянии.</summary>
+    public static Color KeyIdle => Current == Kind.Light
+        ? Color.FromArgb(255, 255, 255)
+        : Color.FromArgb(30, 41, 63);
+
+    /// <summary>Наведение на кнопку.</summary>
+    public static Color KeyHover => Current == Kind.Light
+        ? Color.FromArgb(234, 240, 250)
+        : Color.FromArgb(40, 55, 84);
+
+    /// <summary>Выбранная физическая кнопка (акцент, белый текст).</summary>
+    public static Color KeySelected => Color.FromArgb(47, 111, 237);   // #2F6FED
+    public static Color KeySelectedText => Color.White;
+
+    public static Color Text => Current == Kind.Light
+        ? Color.FromArgb(27, 36, 48)       // #1B2430
+        : Color.FromArgb(229, 234, 242);   // #E5EAF2
+
+    public static Color TextSecondary => Current == Kind.Light
+        ? Color.FromArgb(100, 116, 139)    // #64748B
+        : Color.FromArgb(143, 161, 189);   // #8FA1BD
+
+    public static Color Accent => Color.FromArgb(47, 111, 237);        // #2F6FED
+    public static Color AccentHover => Color.FromArgb(37, 94, 214);    // #255ED6
+    public static Color Success => Color.FromArgb(22, 163, 74);        // #16A34A
+    public static Color Danger => Color.FromArgb(220, 38, 38);         // #DC2626
+
+    public static Color InputBg => Current == Kind.Light
+        ? Color.FromArgb(255, 255, 255)
+        : Color.FromArgb(11, 17, 32);      // #0B1120
+
+    public static Color Outline => Current == Kind.Light
+        ? Color.FromArgb(201, 209, 222)    // #C9D1DE
+        : Color.FromArgb(43, 58, 85);      // #2B3A55
+
+    /// <summary>Цвет текста на акцентной кнопке.</summary>
+    public static Color OnAccent => Color.White;
+
+    public static void Load()
+    {
+        Current = SettingsService.Theme == "dark" ? Kind.Dark : Kind.Light;
+    }
+
+    public static void Set(Kind kind)
+    {
+        Current = kind;
+        SettingsService.Theme = kind == Kind.Dark ? "dark" : "light";
+        SettingsService.Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Рекурсивно применить базовую палитру к окну и всем потомкам.</summary>
+    public static void Apply(Control root)
+    {
+        root.BackColor = root switch
+        {
+            Form => WindowBg,
+            TextBox => InputBg,
+            SplitContainer => WindowBg,
+            _ => root.BackColor,
+        };
+        root.ForeColor = Text;
+        foreach (Control c in root.Controls) Apply(c);
+    }
+
+    /// <summary>Стиль плоской кнопки каталога (рамка + ховер).</summary>
+    public static void StyleFlat(Button b, Color back, Color? fore = null)
+    {
+        b.BackColor = back;
+        b.ForeColor = fore ?? Text;
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderColor = Outline;
+        b.FlatAppearance.MouseOverBackColor = KeyHover;
+        b.FlatAppearance.MouseDownBackColor = MenuHover;
+    }
+
+    /// <summary>Стиль акцентной кнопки (Download).</summary>
+    public static void StyleAccent(Button b)
+    {
+        b.BackColor = Accent;
+        b.ForeColor = OnAccent;
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = AccentHover;
+        b.FlatAppearance.MouseDownBackColor = AccentHover;
+    }
+}

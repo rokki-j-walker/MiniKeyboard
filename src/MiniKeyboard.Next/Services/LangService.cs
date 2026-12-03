@@ -1,0 +1,100 @@
+using System.Text.Json;
+
+namespace MiniKeyboard.Next.Services;
+
+/// <summary>
+/// Языковые файлы: папка lang\ рядом с exe (ru.json, en.json).
+/// Правила: язык из настроек, файла нет → EN; нет en.json → встроенный словарь (EN).
+/// Формат JSON: плоский словарь "ключ" → "перевод".
+/// </summary>
+public static class LangService
+{
+    private static Dictionary<string, string> _map = new();
+    private static Dictionary<string, string> _builtin = new(); // встроенный EN — страховка
+
+    /// <summary>Текущий язык ("en", "ru", …).</summary>
+    public static string Current { get; private set; } = "en";
+
+    /// <summary>Сменен язык — UI перечитывает подписи.</summary>
+    public static event Action? Changed;
+
+    private static string Dir => Path.Combine(AppContext.BaseDirectory, "lang");
+
+    /// <summary>Загрузка при старте: язык из настроек, фолбэки по правилам MK-42.</summary>
+    public static void Load()
+    {
+        Current = SettingsService.Lang;
+        _builtin = LoadFile(Path.Combine(Dir, "en.json")) ?? DefaultEn();
+        _map = LoadFile(Path.Combine(Dir, $"{Current}.json")) ?? (Current == "en" ? _builtin : new(_builtin));
+    }
+
+    /// <summary>Смена языка из UI.</summary>
+    public static void SetLanguage(string lang)
+    {
+        if (string.IsNullOrWhiteSpace(lang)) return;
+        Current = lang;
+        SettingsService.Lang = lang;
+        SettingsService.Save();
+        _map = LoadFile(Path.Combine(Dir, $"{lang}.json")) ?? (lang == "en" ? _builtin : new(_builtin));
+        Changed?.Invoke();
+    }
+
+    /// <summary>Доступные языки: en.json + все *.json из lang\.</summary>
+    public static List<string> Available()
+    {
+        var list = new List<string> { "en" };
+        try
+        {
+            if (Directory.Exists(Dir))
+                foreach (var f in Directory.GetFiles(Dir, "*.json"))
+                {
+                    var code = Path.GetFileNameWithoutExtension(f);
+                    if (!list.Contains(code)) list.Add(code);
+                }
+        }
+        catch { }
+        return list;
+    }
+
+    /// <summary>Перевод ключа. Нет ключа → возвращает сам ключ (EN-исходник).</summary>
+    public static string T(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return key;
+        if (_map.TryGetValue(key, out var s)) return s;
+        if (_builtin.TryGetValue(key, out var b)) return b;
+        return key;
+    }
+
+    private static Dictionary<string, string>? LoadFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Встроенный EN — на случай отсутствия lang\en.json.</summary>
+    private static Dictionary<string, string> DefaultEn() => new()
+    {
+        ["Connected"] = "Connected",
+        ["Not connected"] = "Not connected",
+        ["Download"] = "Download",
+        ["Cancel"] = "Cancel",
+        ["Layer1"] = "Layer1",
+        ["Layer2"] = "Layer2",
+        ["Layer3"] = "Layer3",
+        ["Download success"] = "Download success",
+        ["Download failed"] = "Download failed",
+        ["Theme"] = "Theme",
+        ["Language"] = "Language",
+        ["Light"] = "Light",
+        ["Dark"] = "Dark",
+        ["KEY"] = "KEY",
+        ["Ctrl Shift Alt"] = "Ctrl Shift Alt",
+        ["Multimedia"] = "Multimedia",
+        ["LED"] = "LED",
+        ["Mouse"] = "Mouse",
+    };
+}
