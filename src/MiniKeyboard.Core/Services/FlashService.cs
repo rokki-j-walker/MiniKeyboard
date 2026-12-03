@@ -100,10 +100,16 @@ public sealed class FlashService : IFlashService
         var ops = BuildOperations(project);
         int total = ops.Where(o => o.Packets is not null).Sum(ReportsOf);
         int done = 0;
+        bool cancelled = false; // MK-33: отмена не должна быть успехом
 
         foreach (var op in ops)
         {
-            if (ct.IsCancellationRequested) { outcome.Lines.Add("✗ Заливка отменена"); break; }
+            if (ct.IsCancellationRequested)
+            {
+                cancelled = true;
+                outcome.Lines.Add("✗ Заливка отменена");
+                break;
+            }
 
             if (op.Packets is null)
             {
@@ -132,8 +138,10 @@ public sealed class FlashService : IFlashService
             outcome.Lines.Add(LineOf(op, forPlan: false));
         }
 
-        outcome.Success = outcome.Written > 0;
-        if (!outcome.Success && !outcome.Lines.Exists(l => l.StartsWith("✗")))
+        // MK-33: отмена (cancelled) или ошибка записи (Lines содержит ✗) — не успех
+        outcome.Success = outcome.Written > 0 && !cancelled
+            && !outcome.Lines.Exists(l => l.StartsWith("✗"));
+        if (!outcome.Success && !cancelled && !outcome.Lines.Exists(l => l.StartsWith("✗")))
             outcome.Lines.Add("Нечего заливать — нет назначений");
         return outcome;
     }

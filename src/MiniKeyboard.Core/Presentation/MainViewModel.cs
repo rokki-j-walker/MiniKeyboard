@@ -1471,7 +1471,10 @@ public sealed class MainViewModel : ObservableObject
         _selectedField = null;
         _selectedTrigger = null;
         _extraSelected.Clear();
+        _history.Clear(); // MK-35: снапшот — новый документ, история не смешивается
         RebuildField();
+        ApplyDeviceSelection(); // MK-35: применить привязку снапшота (Serial)
+        RecalcPassport();       // MK-35: паспорт по снапшоту
         Overlay = OverlayKind.None;
         RelayCommand.InvalidateRequerySuggested();
         StatusLine = $"Снапшот загружен ({snap.Controls.Count} элементов) — проверьте и залейте";

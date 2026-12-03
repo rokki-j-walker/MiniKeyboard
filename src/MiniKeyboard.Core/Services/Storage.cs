@@ -117,7 +117,8 @@ public static class Storage
                 try
                 {
                     var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(file), JsonOpts);
-                    if (p is { Name.Length: > 0 }) result.Add(p);
+                    if (p is { Name.Length: > 0 } && ValidateProject(p)) result.Add(p);
+                    else if (p is not null) Log($"Проект {Path.GetFileName(file)}: невалидная схема — пропущен", LogLevel.Warn);
                 }
                 catch (Exception ex)
                 {
@@ -127,6 +128,22 @@ public static class Storage
             }
         }
         return result.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Валидация схемы проекта (MK-36): null-коллекции не должны падать в VM/UI.</summary>
+    private static bool ValidateProject(Project? p)
+    {
+        if (p is null) return false;
+        if (p.Controls is null) { p.Controls = new List<ProjectControl>(); return false; }
+        foreach (var c in p.Controls)
+        {
+            if (c is null) { p.Controls = new List<ProjectControl>(); return false; }
+            if (c.Slots is null) c.Slots = new int?[3];
+        }
+        if (p.Binding is null) p.Binding = new ProjectBinding();
+        if (p.GridCols < 2) p.GridCols = 2;
+        if (p.GridRows < 2) p.GridRows = 2;
+        return true;
     }
 
     public static Project? Load(string name)
@@ -142,6 +159,7 @@ public static class Storage
                 // файл мог принадлежать другому проекту из старой коллизии имён — не отдаём чужое
                 if (p is null || !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                     return null;
+                ValidateProject(p); // MK-36
                 return p;
             }
             catch (Exception ex)
@@ -274,7 +292,15 @@ public static class Storage
         {
             var path = ResolveExisting(name, DraftsDir, "json");
             if (path is null) return null;
-            try { return JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts); }
+            try
+            {
+                var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
+                // MK-36: чужой черновик из старой коллизии имён не отдаём
+                if (p is null || !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return null;
+                ValidateProject(p);
+                return p;
+            }
             catch
             {
                 Quarantine(path);
@@ -308,7 +334,8 @@ public static class Storage
     public static SnapshotInfo SaveFlashSnapshot(Project project)
     {
         var when = DateTime.Now;
-        var file = FileStem(project.Name) + $"__{when:yyyyMMdd_HHmmss}.json";
+        // MK-36: миллисекунды — два снапшота в одну секунду не перетирают друг друга
+        var file = FileStem(project.Name) + $"__{when:yyyyMMdd_HHmmssfff}.json";
         var path = Path.Combine(SnapshotsDir, file);
         string json;
         lock (IoLock)
@@ -446,6 +473,19 @@ public static class Storage
         Log($"Шаблон {id} удалён");
     }
 
+    /// <summary>Валидация шаблона (MK-36): null-Controls не должен ломать создание проекта.</summary>
+    private static bool ValidateTemplate(DeviceTemplate? t)
+    {
+        if (t is null) return false;
+        if (t.Controls is null) { t.Controls = new List<ControlDef>(); return false; }
+        foreach (var c in t.Controls)
+        {
+            if (c is null) { t.Controls = new List<ControlDef>(); return false; }
+            if (c.Slots is null) c.Slots = new int?[3];
+        }
+        return true;
+    }
+
     /// <summary>Пользовательские шаблоны (без встроенных) — для редактора (MK-15).</summary>
     public static List<DeviceTemplate> LoadUserTemplates()
     {
@@ -457,11 +497,11 @@ public static class Storage
                 try
                 {
                     var t = JsonSerializer.Deserialize<DeviceTemplate>(File.ReadAllText(file), JsonOpts);
-                    if (t is { Id.Length: > 0 }) list.Add(t);
+                    if (t is { Id.Length: > 0 } && ValidateTemplate(t)) list.Add(t);
                 }
                 catch (Exception ex)
                 {
-                    Log($"ОШИБКА шаблона {Path.GetFileName(file)}: {ex.Message}");
+                    Log($"ОШИБКА шаблона {Path.GetFileName(file)}: {ex.Message}", LogLevel.Error);
                     Quarantine(file);
                 }
             }

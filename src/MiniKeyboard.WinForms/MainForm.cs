@@ -979,6 +979,20 @@ public partial class MainForm : Form
         LayoutRight();
     }
 
+    /// <summary>Явный порядок раскладки карточки «НАЗНАЧЕНИЕ» (MK-32).</summary>
+    private IEnumerable<Control> LayoutOrder(Control card)
+    {
+        yield return _assignTitle;
+        yield return _assignInfo;
+        foreach (var row in _trigRows) yield return row;
+        yield return _assignAction;
+        yield return _btnClearAction;
+        // сверка — последняя панель, не из числа строк-триггеров
+        foreach (Control c in card.Controls)
+            if (c is Panel && Array.IndexOf(_trigRows, c) < 0)
+                yield return c;
+    }
+
     /// <summary>Правая колонка: карточка назначения (фикс) → категории → фильтр → каталог (растёт).</summary>
     private void LayoutRight()
     {
@@ -996,7 +1010,10 @@ public partial class MainForm : Form
         {
             int pad = 10, cx = pad, cw = w - pad * 2;
             int cy = 8;
-            foreach (Control c in card.Controls)
+            // MK-32: явный порядок (порядок ControlCollection ненадёжен — строки-триггеры
+            // добавлены в коллекцию раньше заголовка):
+            // заголовок → инфо → строки триггеров → поле действия → очистка → сверка
+            foreach (var c in LayoutOrder(card))
             {
                 if (ReferenceEquals(c, _assignTitle)) { c.Location = new Point(cx, cy); cy += c.Height + 4; }
                 else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
@@ -1709,11 +1726,15 @@ public partial class MainForm : Form
         {
             if (_vm.DeleteSelectedControl()) return true;
         }
-        else if (ctrl && !shift && key == Keys.Z)
+        else if (ctrl && !shift && key == Keys.Z && !inTextBox) // MK-34: в TextBox — undo текста
         {
             if (_vm.UndoCommand.CanExecute(null)) { _vm.UndoCommand.Execute(null); return true; }
         }
-        else if (ctrl && (key == Keys.Y || (shift && key == Keys.Z)))
+        else if (ctrl && !shift && key == Keys.Y && !inTextBox) // MK-34
+        {
+            if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
+        }
+        else if (ctrl && shift && key == Keys.Z && !inTextBox) // MK-34: Ctrl+Shift+Z
         {
             if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
         }
