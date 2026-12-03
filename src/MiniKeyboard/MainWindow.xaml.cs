@@ -124,7 +124,8 @@ public partial class MainWindow : Window
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.GridCols) or nameof(MainViewModel.GridRows))
+        if (e.PropertyName is nameof(MainViewModel.GridCols) or nameof(MainViewModel.GridRows) or
+            nameof(MainViewModel.FieldZoom)) // MK-39: масштаб пересчитывает клетку
             UpdateGridLayout();
     }
 
@@ -182,7 +183,7 @@ public partial class MainWindow : Window
         if (availH < 100) availH = 400;
 
         double fit = Math.Min(availW / cols, availH / rows);
-        _cell = Math.Max(70, fit);
+        _cell = Math.Max(70, fit) * _vm.FieldZoom; // MK-39: визуальный масштаб (MK-29)
 
         grid.ColumnDefinitions.Clear();
         grid.RowDefinitions.Clear();
@@ -545,7 +546,7 @@ public partial class MainWindow : Window
         // колесо над полем меняет масштаб сетки; скролл — зажатым колесом или скроллбарами
         e.Handled = true;
         int step = e.Delta > 0 ? 1 : -1;
-        _vm.GridPresetIndex = Math.Clamp(_vm.GridPresetIndex + step, 0, 7);
+        _vm.ZoomIndex = Math.Clamp(_vm.ZoomIndex + step, 0, 7); // MK-39: зум, не размер сетки
     }
 
     private bool _panning;

@@ -338,20 +338,20 @@
                                Margin="0,0,10,0" />
                 </DockPanel>
 
-                <!-- бегунок размера сетки -->
+                <!-- бегунок масштаба (MK-29/MK-39: визуальный зум, не размер сетки) -->
                 <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="False">
-                    <TextBlock DockPanel.Dock="Left" Text="Сетка:" Style="{StaticResource T.Body}"
+                    <TextBlock DockPanel.Dock="Left" Text="Масштаб:" Style="{StaticResource T.Body}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                     <Slider DockPanel.Dock="Left" Width="240" Style="{StaticResource Slider}"
                             Minimum="0" Maximum="7" TickFrequency="1"
                             IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                            Value="{Binding GridPresetIndex, Mode=TwoWay}"
+                            Value="{Binding ZoomIndex, Mode=TwoWay}"
                             VerticalAlignment="Center"
                             PreviewMouseLeftButtonDown="ScaleSlider_PreviewMouseLeftButtonDown"
                             PreviewMouseMove="ScaleSlider_PreviewMouseMove"
                             PreviewMouseLeftButtonUp="ScaleSlider_PreviewMouseLeftButtonUp"
-                            ToolTip="2×2 · 3×3 · 4×4 · 6×6 · 8×8 · 12×12 · 16×16 · 32×32" />
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedGridPreset}"
+                            ToolTip="Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ZoomPercent}"
                                Style="{StaticResource T.Body}" FontWeight="SemiBold"
                                VerticalAlignment="Center" Margin="14,0,0,0" MinWidth="48" />
                 </DockPanel>
