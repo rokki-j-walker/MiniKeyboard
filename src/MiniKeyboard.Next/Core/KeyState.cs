@@ -31,9 +31,66 @@ public sealed class KeyState
     /// <summary>Выбрана ли физическая кнопка (0 = нет).</summary>
     public int SelectedKey => Buff[IxKeyNum];
 
+    /// <summary>Назначения всех кнопок (номер → снимок) — для подписей и предустроек (MK-53).</summary>
+    private readonly Dictionary<int, Assignment> _map = new();
+
     public void SelectKey(int keyNum)
     {
+        Commit();                      // сохраняем правку предыдущей кнопки
         Buff[IxKeyNum] = (byte)keyNum;
+        ClearAssignment();
+        if (_map.TryGetValue(keyNum, out var a)) Restore(a);
+    }
+
+    /// <summary>Зафиксировать текущий буфер в словаре назначений.</summary>
+    public void Commit()
+    {
+        if (SelectedKey == 0) return;
+        var a = new Assignment();
+        Array.Copy(Buff, a.Buff, Buff.Length);
+        Array.Copy(KeyChar, a.KeyChar, KeyChar.Length);
+        Array.Copy(FunKeyChar, a.FunKeyChar, FunKeyChar.Length);
+        a.FunCharCount = FunCharCount;
+        a.CharNumCursor = CharNumCursor;
+        _map[SelectedKey] = a;
+    }
+
+    /// <summary>Подпись назначенного действия для кнопки (пустая строка — не назначено).</summary>
+    public string Describe(int keyNum)
+    {
+        if (keyNum == SelectedKey) Commit();
+        return _map.TryGetValue(keyNum, out var a) ? a.Summary() : "";
+    }
+
+    /// <summary>
+    /// Метки ТЕКУЩЕГО назначения (для подсветки команд в каталоге, MK-53):
+    /// подписи модификаторов + подписи клавиш/медиа/мышь/LED.
+    /// </summary>
+    public HashSet<string> CurrentParts()
+    {
+        var parts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in FunKeyChar)
+            if (!string.IsNullOrEmpty(f)) parts.Add(f);
+        foreach (var k in KeyChar)
+            if (!string.IsNullOrEmpty(k)) parts.Add(k);
+        return parts;
+    }
+
+    /// <summary>Снимок всех назначений (для предустановки).</summary>
+    public Dictionary<int, Assignment> SnapshotAll()
+    {
+        Commit();
+        var copy = new Dictionary<int, Assignment>();
+        foreach (var kv in _map) copy[kv.Key] = kv.Value.Clone();
+        return copy;
+    }
+
+    /// <summary>Загрузить назначения из предустановки (текущее состояние сбрасывается).</summary>
+    public void LoadAll(Dictionary<int, Assignment> src)
+    {
+        _map.Clear();
+        foreach (var kv in src) _map[kv.Key] = kv.Value.Clone();
+        Buff[IxKeyNum] = 0;
         ClearAssignment();
     }
 
@@ -44,6 +101,15 @@ public sealed class KeyState
         for (int i = 0; i < KeyChar.Length; i++) { KeyChar[i] = ""; FunKeyChar[i] = ""; }
         FunCharCount = 0;
         CharNumCursor = IxChar;
+    }
+
+    private void Restore(Assignment a)
+    {
+        Array.Copy(a.Buff, Buff, Buff.Length);
+        Array.Copy(a.KeyChar, KeyChar, KeyChar.Length);
+        Array.Copy(a.FunKeyChar, FunKeyChar, FunKeyChar.Length);
+        FunCharCount = a.FunCharCount;
+        CharNumCursor = a.CharNumCursor;
     }
 
     /// <summary>Обычная клавиша/группа: код + подпись (аналог General_Char_Set).</summary>
@@ -68,7 +134,9 @@ public sealed class KeyState
     {
         Buff[IxType] |= 1;
         Buff[CharNumCursor - 1] |= mask;
-        FunKeyChar[FunCharCount++] = label;
+        // без хвостового «+»: подписи склеиваются через «+» («Ctrl+C», а не «Ctrl++C»),
+        // и метка совпадает с id кнопки каталога для подсветки (MK-53)
+        FunKeyChar[FunCharCount++] = label.TrimEnd('+');
     }
 
     /// <summary>ReportID с проба устройства (0/2/3) — влияет на коды медиа (как KeyParam.ReportID).</summary>

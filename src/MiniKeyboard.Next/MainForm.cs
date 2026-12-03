@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MiniKeyboard.Next.Core;
 using MiniKeyboard.Next.Pages;
 using MiniKeyboard.Next.Services;
@@ -5,52 +6,102 @@ using MiniKeyboard.Next.Services;
 namespace MiniKeyboard.Next;
 
 /// <summary>
-/// Главное окно — по макету оригинала MINI KeyBoard V02.1.1 (скриншот original-main.png):
-/// статус, KEY1–16 (4×4), K1–K3 Left/Centre/Right, поля SetText/SetFunText,
-/// Download/Cancel, выбор Layer1–3, левое меню страниц (KEY/Ctrl Shift Alt/Multimedia/LED/Mouse),
-/// правая панель — каталог страницы. Добавлено: переключатели темы и языка.
+/// Главное окно (MK-53, раскладка по картинке заказчика):
+/// шапка — список устройств + статус слева, предустановки/тема/язык справа;
+/// слева — блок KEY1–16 и крутилки K1–K3 (на кнопках видно назначенное действие);
+/// справа — вкладки команд + каталог; подвал — Layer1–3 слева, Download/Cancel справа.
+/// Клик по слою сразу пишется на устройство (окно с прогрессбаром).
 /// </summary>
 public class MainForm : Form
 {
     private readonly KeyState _state = new();
     private readonly HidService _hid = new();
 
-    // верх
-    private readonly Label _stateLabel = new();
-    private readonly RadioButton _layer1 = new() { Text = "Layer1", Checked = true };
-    private readonly RadioButton _layer2 = new() { Text = "Layer2" };
-    private readonly RadioButton _layer3 = new() { Text = "Layer3" };
-    private readonly ComboBox _langCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
-    private readonly Button _themeBtn = new() { Width = 90 };
+    // ================= Шапка =================
+    private readonly ComboBox _deviceCombo = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 170,
+        Location = new Point(96, 14),
+    };
+    private readonly Label _stateLabel = new() { Size = new Size(170, 26), Location = new Point(194, 15), TextAlign = ContentAlignment.MiddleCenter };
 
-    // выбор физической кнопки
+    private readonly Label _presetCaption = new() { AutoSize = true, Text = "Presets", Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly ComboBox _presetCombo = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 170,
+        Anchor = AnchorStyles.Top | AnchorStyles.Right,
+    };
+    private readonly Button _presetSave = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetCreate = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetDelete = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+
+    /// <summary>Подсказки для кнопок-иконок (MK-53).</summary>
+    private readonly ToolTip _tip = new();
+
+    private readonly ComboBox _themeCombo = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 120,
+        Anchor = AnchorStyles.Top | AnchorStyles.Right,
+    };
+    private readonly ComboBox _langCombo = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 90,
+        Anchor = AnchorStyles.Top | AnchorStyles.Right,
+    };
+
+    // ================= Кастомный title bar (MK-53: тема/язык в заголовке окна) =================
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 32 };
+    private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 8) };
+    private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 7), Text = "MINI KeyBoard" };
+    private readonly Button _btnMin = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnMax = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnClose = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+
+    // ================= Левая колонка =================
+    private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 234), Location = new Point(10, 8) };
+    private readonly GroupBox _grpEnc = new() { Text = "Encoders", Size = new Size(326, 188), Location = new Point(10, 250) };
     private readonly Button[] _keyButtons = new Button[16];   // KEY1..KEY16
     private readonly Button[] _encButtons = new Button[9];    // K1..K3 × Left/Centre/Right
+    private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
-    // правый блок
-    private readonly TextBox _setText = new() { ReadOnly = true, Height = 34 };
-    private readonly TextBox _setFunText = new() { ReadOnly = true, Height = 34 };
-    private readonly Button _download = new();
-    private readonly Button _cancel = new();
-    private readonly Label _flashLabel = new() { AutoSize = true, Visible = false };
-
-    // страницы
-    private readonly Panel _menu = new();
-    private readonly string[] _menuTitles = { "KEY", "Ctrl Shift Alt", "Multimedia", "LED", "Mouse" };
-    private readonly Button[] _menuButtons = new Button[5];
-    private int _menuActiveIndex = -1;
+    // ================= Правая часть: вкладки + каталог =================
+    private readonly string[] _pageTitles = { "KEY", "Multimedia", "LED", "Mouse" };
+    private readonly Button[] _tabButtons = new Button[4];
+    private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
+    private int _tabIndex = -1;
 
-    // таймер опроса устройства (30 мс в оригинале)
+    // ================= Постоянный блок модификаторов (MK-53) =================
+    private FunPage? _mods;
+
+    // ================= Подвал =================
+    private readonly Button[] _layerButtons = new Button[3];
+    private int _currentLayer = 1;
+    private readonly Button _download = new();
+    private readonly Button _cancel = new();
+    private readonly Label _flashLabel = new() { AutoSize = true, Visible = false, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
+
+    // ================= Прочее =================
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 1000 };
     private int _flashTicks;
+    private readonly List<string> _devicePaths = new();
+    private bool _comboGuard; // не реагировать на события во время заполнения списков
 
     public MainForm()
     {
         Text = "MINI KeyBoard";
-        ClientSize = new Size(1000, 640);
-        MinimumSize = new Size(900, 560);
+        // кастомный title bar: тема/язык в заголовке окна (MK-53)
+        FormBorderStyle = FormBorderStyle.None;
+        // высота под постоянный блок модификаторов снизу (MK-53):
+        // 770 − titlebar 32 − шапка 52 − подвал 58 = 618 на сплит;
+        // справа: вкладки 40 + модификаторы 230 → каталогу 348 (нужно ~352 для 8 рядов — влезает с запасом на770)
+        ClientSize = new Size(1240, 770);
+        MinimumSize = new Size(1100, 620);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.75f);
 
@@ -63,6 +114,22 @@ public class MainForm : Form
         _poll.Tick += (_, _) => PollDevice();
         _poll.Start();
         Load += (_, _) => ConnectDevice();
+        Shown += (_, _) =>
+        {
+            try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
+                $"{DateTime.Now:HH:mm:ss.fff} SHOWN dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor} hnd={_deviceCombo.IsHandleCreated} cur={ThemeService.Current}\n"); } catch { }
+            foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
+            { c.BackColor = ThemeService.InputBg; c.ForeColor = ThemeService.Text; c.Invalidate(); c.Update(); }
+            // контроль через секунду: цвет сброшен или нативный рендер игнорит
+            var t = new System.Windows.Forms.Timer { Interval = 1500 };
+            t.Tick += (_, _) =>
+            {
+                t.Stop(); t.Dispose();
+                try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
+                    $"{DateTime.Now:HH:mm:ss.fff} +1.5s dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor}\n"); } catch { }
+            };
+            t.Start();
+        };
         FormClosing += (_, _) => { _poll.Stop(); _hid.Dispose(); };
     }
 
@@ -70,244 +137,648 @@ public class MainForm : Form
 
     private void BuildUi()
     {
-        // статус
-        _stateLabel.SetBounds(16, 12, 170, 30);
-        _stateLabel.TextAlign = ContentAlignment.MiddleCenter;
-        Controls.Add(_stateLabel);
+        // ---- кастомный title bar (MK-53: тема/язык слева от кнопок окна) ----
+        // Size ДО добавления детей: Anchor-правки считаются от текущей ширины панели
+        _titleBar.Size = new Size(ClientSize.Width, 32);
+        _titleIcon.Image = Icon?.ToBitmap();
+        _titleLabel.ForeColor = ThemeService.Text;
+        _titleLabel.Text = Text;
+        BuildTitleButtons();
 
-        // слои
-        _layer1.SetBounds(355, 14, 80, 22);
-        _layer2.SetBounds(440, 14, 80, 22);
-        _layer3.SetBounds(525, 14, 80, 22);
-        foreach (var r in new[] { _layer1, _layer2, _layer3 })
+        int tb = ClientSize.Width;
+        _btnClose.Location = new Point(tb - _btnClose.Width, 0);
+        tb -= _btnClose.Width;
+        _btnMax.Location = new Point(tb - _btnMax.Width, 0);
+        tb -= _btnMax.Width;
+        _btnMin.Location = new Point(tb - _btnMin.Width, 0);
+        tb -= _btnMin.Width + 10;
+        _langCombo.Location = new Point(tb - _langCombo.Width, 5);
+        tb -= _langCombo.Width + 8;
+        _themeCombo.Location = new Point(tb - _themeCombo.Width, 5);
+
+        _themeCombo.SelectedIndexChanged += (_, _) =>
         {
-            r.CheckedChanged += (_, _) => { if (r.Checked) OnLayerChanged(r); };
-            Controls.Add(r);
-        }
-
-        // тема/язык
-        _themeBtn.SetBounds(660, 12, 110, 26);
-        _themeBtn.Click += (_, _) => ThemeService.Set(
-            ThemeService.Current == ThemeService.Kind.Light ? ThemeService.Kind.Dark : ThemeService.Kind.Light);
-        Controls.Add(_themeBtn);
-        _langCombo.SetBounds(780, 12, 100, 26);
+            if (_comboGuard) return;
+            ThemeService.Set(_themeCombo.SelectedIndex == 0 ? ThemeService.Kind.Light : ThemeService.Kind.Dark);
+        };
         _langCombo.SelectedIndexChanged += (_, _) =>
         {
+            if (_comboGuard) return;
             if (_langCombo.SelectedItem is string s && s != LangService.Current) LangService.SetLanguage(s);
         };
-        Controls.Add(_langCombo);
+        _titleBar.Controls.AddRange(new Control[]
+        {
+            _titleIcon, _titleLabel, _themeCombo, _langCombo, _btnMin, _btnMax, _btnClose,
+        });
 
-        // 16 кнопок KEY (4×4)
-        int kx0 = 25, ky0 = 60, kw = 66, kh = 34, kgx = 14, kgy = 14;
+        // ---- шапка (Dock=Top, под title bar) ----
+        var header = new Panel { Dock = DockStyle.Top, Height = 52, Size = new Size(ClientSize.Width, 52) };
+        // подпись «Устройство» не нужна — только список (просьба заказчика)
+        _deviceCombo.Location = new Point(12, 14);
+        _deviceCombo.SelectedIndexChanged += (_, _) => OnDeviceSelected();
+        header.Controls.Add(_deviceCombo);
+        header.Controls.Add(_stateLabel);
+
+        // правый блок шапки — только предустановки (тема/язык переехали в title bar)
+        int r = ClientSize.Width - 12;
+        _presetDelete.Location = new Point(r - _presetDelete.Width, 14);
+        r -= _presetDelete.Width + 8;
+        _presetCreate.Location = new Point(r - _presetCreate.Width, 14);
+        r -= _presetCreate.Width + 8;
+        _presetSave.Location = new Point(r - _presetSave.Width, 14);
+        r -= _presetSave.Width + 8;
+        _presetCombo.Location = new Point(r - _presetCombo.Width, 15);
+        r -= _presetCombo.Width + 8;
+        // подпись не должна наезжать на плашку статуса слева
+        _presetCaption.Location = new Point(Math.Max(r - 90, 452), 18);
+
+        _presetSave.Click += (_, _) => OnPresetSave();
+        _presetCreate.Click += (_, _) => OnPresetCreate();
+        _presetDelete.Click += (_, _) => OnPresetDelete();
+
+        // кнопки предустроек — значки вместо надписей, текст в подсказках (MK-53)
+        foreach (var b in new[] { _presetSave, _presetCreate, _presetDelete })
+        {
+            b.Text = "";
+            b.FlatAppearance.BorderSize = 1;
+            b.Cursor = Cursors.Hand;
+        }
+        _presetSave.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetSave, PresetGlyph.Save);
+        _presetCreate.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetCreate, PresetGlyph.Create);
+        _presetDelete.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetDelete, PresetGlyph.Delete);
+        _presetCombo.SelectedIndexChanged += (_, _) => OnPresetSelected();
+        header.Controls.AddRange(new Control[]
+        {
+            _presetCaption, _presetCombo, _presetSave, _presetCreate, _presetDelete,
+        });
+
+        // ---- левая колонка: KEY1–16 ----
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
             var b = new Button
             {
                 Text = $"KEY{n}",
-                Size = new Size(kw, kh),
-                Location = new Point(kx0 + (i % 4) * (kw + kgx), ky0 + (i / 4) * (kh + kgy)),
+                Size = new Size(72, 46),
+                Location = new Point(10 + (i % 4) * 78, 24 + (i / 4) * 50),
                 FlatStyle = FlatStyle.Flat,
+                Font = new Font(Font.FontFamily, 8.25f),
+                TextAlign = ContentAlignment.MiddleCenter,
             };
             b.Click += (_, _) => SelectPhysical(n, b);
             _keyButtons[i] = b;
-            Controls.Add(b);
+            _grpKeys.Controls.Add(b);
         }
 
-        // 9 кнопок крутилки (3×3): K1/K2/K3 × Left/Centre/Right
-        int ex0 = 345, ey0 = 60, ew = 74, eh = 48, egx = 8, egy = 8;
-        string[] sides = { "Left", "Centre", "Right" };
+        // ---- левая колонка: крутилки K1–K3 × Left/Centre/Right ----
         for (int i = 0; i < 9; i++)
         {
             int num = 13 + i; // 13..21 как в оригинале
             var b = new Button
             {
-                Text = $"K{i / 3 + 1} {sides[i % 3]}", // одна строка, как в оригинале
-                Size = new Size(ew, eh),
-                Location = new Point(ex0 + (i % 3) * (ew + egx), ey0 + (i / 3) * (eh + egy)),
+                Text = $"K{i / 3 + 1} {Sides[i % 3]}",
+                Size = new Size(98, 46),
+                Location = new Point(10 + (i % 3) * 104, 24 + (i / 3) * 50),
                 FlatStyle = FlatStyle.Flat,
+                Font = new Font(Font.FontFamily, 8.25f),
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font(Font.FontFamily, 7.5f), // «K1 Centre» должно влезать в 74px
             };
             b.Click += (_, _) => SelectPhysical(num, b);
             _encButtons[i] = b;
-            Controls.Add(b);
+            _grpEnc.Controls.Add(b);
         }
 
-        // поля отображения
-        _setText.SetBounds(595, 60, 385, 34);
-        _setFunText.SetBounds(595, 104, 385, 34);
-        Controls.Add(_setText);
-        Controls.Add(_setFunText);
-
-        // Download / Cancel
-        _download.SetBounds(595, 150, 185, 50);
-        _download.Click += (_, _) => OnDownload();
-        _cancel.SetBounds(795, 150, 185, 50);
-        _cancel.Click += (_, _) => OnCancel();
-        Controls.Add(_download);
-        Controls.Add(_cancel);
-        _flashLabel.SetBounds(595, 206, 300, 20);
-        Controls.Add(_flashLabel);
-
-        // меню страниц (левая колонка нижнего сплита) — простые кнопки с фиксированной вёрсткой
-        for (int i = 0; i < _menuTitles.Length; i++)
+        // ---- правая часть: вкладки команд (модификаторы — отдельный блок снизу) ----
+        int[] tabW = { 100, 140, 80, 100 };
+        int tabX = 6;
+        for (int i = 0; i < _pageTitles.Length; i++)
         {
             int idx = i;
             var b = new Button
             {
-                Text = _menuTitles[i],
-                Height = 40,
-                Width = 176,
-                Location = new Point(0, i * 44),
+                Text = _pageTitles[i],
+                Size = new Size(tabW[i], 30),
+                Location = new Point(tabX, 5),
                 FlatStyle = FlatStyle.Flat,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(12, 0, 0, 0),
+                Margin = new Padding(0),
             };
+            tabX += tabW[i] + 6;
             b.Click += (_, _) => ShowPage(idx);
-            _menuButtons[i] = b;
-            _menu.Controls.Add(b);
+            _tabButtons[i] = b;
+            _tabs.Controls.Add(b);
         }
 
         var split = new SplitContainer
         {
-            Dock = DockStyle.Bottom,
-            Height = 330,
-            SplitterDistance = 180,
+            // Size до SplitterDistance — иначе 350 сожмётся до ширины дефолтного сплита (150)
+            Size = new Size(1200, 600),
+            Dock = DockStyle.Fill,
+            SplitterDistance = 350,
             FixedPanel = FixedPanel.Panel1,
         };
-        _menu.Dock = DockStyle.Fill; // все 5 кнопок меню
-        split.Panel1.Controls.Add(_menu);
+        split.Panel1.Controls.Add(_grpKeys);
+        split.Panel1.Controls.Add(_grpEnc);
+
+        // постоянный блок модификаторов под каталогом (MK-53: виден всегда, не зависит от вкладки).
+        // 230 = 5 строк (одиночные 1 + комбинации 2 + Shift-символы 2) × 42 + отступы страницы
+        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 230 };
+
+        // в правой панели: сначала Fill (каталог), затем Top (вкладки) и Bottom (модификаторы) —
+        // докинг идёт в обратном порядке добавления, Fill должен быть первым
         split.Panel2.Controls.Add(_pageHost);
+        split.Panel2.Controls.Add(_tabs);
+        split.Panel2.Controls.Add(_mods);
+        // порядок докинга формы: сначала Fill (сплит), затем Top/Bottom — шапка и подвал не «съедают» сплит
         Controls.Add(split);
+        Controls.Add(header);
+
+        // ---- подвал ----
+        // Size ДО добавления детей — иначе Anchor.Right посчитает смещение от дефолтной ширины
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, Size = new Size(ClientSize.Width, 58) };
+        string[] layerKeys = { "Layer1", "Layer2", "Layer3" };
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            var b = new Button
+            {
+                Text = layerKeys[i],
+                Size = new Size(100, 34),
+                Location = new Point(12 + i * 108, 12),
+                FlatStyle = FlatStyle.Flat,
+            };
+            b.Click += (_, _) => OnLayerButton(idx + 1);
+            _layerButtons[i] = b;
+            footer.Controls.Add(b);
+        }
+
+        _download.Size = new Size(150, 36);
+        _download.Location = new Point(ClientSize.Width - 12 - _download.Width, 11);
+        _download.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _download.Click += (_, _) => OnDownload();
+        _cancel.Size = new Size(110, 36);
+        _cancel.Location = new Point(_download.Location.X - 8 - _cancel.Width, 11);
+        _cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _cancel.Click += (_, _) => OnCancel();
+
+        _flashLabel.Location = new Point(348, 19);
+        footer.Controls.Add(_download);
+        footer.Controls.Add(_cancel);
+        footer.Controls.Add(_flashLabel);
+        Controls.Add(footer);
+
+        // группы в левой панели — без динамики (FixedPanel), Anchor только Top|Left
+        _grpKeys.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _grpEnc.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _deviceCombo.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _stateLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _flashLabel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+
+        // title bar добавляется последним — при обратном порядке докинга он займёт самый верх
+        Controls.Add(_titleBar);
 
         ShowPage(0);
+        UpdateKeyLabels();
+    }
+
+    /// <summary>Кнопки свернуть/развернуть/закрыть в кастомном заголовке (MK-53).</summary>
+    private void BuildTitleButtons()
+    {
+        foreach (var b in new[] { _btnMin, _btnMax, _btnClose })
+        {
+            b.Text = "";
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = ThemeService.MenuHover;
+            b.FlatAppearance.MouseDownBackColor = ThemeService.MenuHover;
+            b.BackColor = ThemeService.MenuBg;
+            b.ForeColor = ThemeService.Text;
+            b.Cursor = Cursors.Default;
+        }
+        _btnClose.FlatAppearance.MouseOverBackColor = ThemeService.Danger;
+        _btnClose.ForeColor = ThemeService.Text;
+
+        _btnMin.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMin, GlyphKind.Min);
+        _btnMax.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMax,
+            WindowState == FormWindowState.Maximized ? GlyphKind.Restore : GlyphKind.Max);
+        _btnClose.Paint += (_, e) => DrawGlyph(e.Graphics, _btnClose, GlyphKind.Close);
+
+        _btnMin.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _btnMax.Click += (_, _) =>
+            WindowState = WindowState == FormWindowState.Maximized
+                ? FormWindowState.Normal
+                : FormWindowState.Maximized;
+        _btnClose.Click += (_, _) => Close();
+
+        // перетаскивание окна за заголовок
+        foreach (var c in new Control[] { _titleBar, _titleLabel, _titleIcon })
+            c.MouseDown += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Left) return;
+                if (e.Clicks == 2)
+                {
+                    WindowState = WindowState == FormWindowState.Maximized
+                        ? FormWindowState.Normal
+                        : FormWindowState.Maximized;
+                    return;
+                }
+                NativeMethods.ReleaseCapture();
+                NativeMethods.SendMessage(Handle, NativeMethods.WM_NCLBUTTONDOWN,
+                    (IntPtr)NativeMethods.HTCAPTION, IntPtr.Zero);
+            };
+    }
+
+    private enum GlyphKind { Min, Max, Restore, Close }
+
+    /// <summary>Глифы оконных кнопок — рисуем линиями (шрифт-иконка не нужен).</summary>
+    private static void DrawGlyph(Graphics g, Button b, GlyphKind kind)
+    {
+        var color = b.ForeColor;
+        int cx = b.Width / 2, cy = b.Height / 2;
+        using var pen = new Pen(color, 1f);
+        switch (kind)
+        {
+            case GlyphKind.Min:
+                g.DrawLine(pen, cx - 5, cy, cx + 5, cy);
+                break;
+            case GlyphKind.Max:
+                g.DrawRectangle(pen, cx - 5, cy - 5, 10, 10);
+                break;
+            case GlyphKind.Restore:
+                g.DrawRectangle(pen, cx - 4, cy - 1, 9, 9);
+                g.DrawLine(pen, cx - 4, cy - 1, cx + 1, cy - 1);
+                g.DrawLine(pen, cx + 1, cy - 1, cx + 1, cy + 4);
+                g.DrawLine(pen, cx - 1, cy - 5, cx + 5, cy - 5);
+                g.DrawLine(pen, cx + 5, cy - 5, cx + 5, cy + 1);
+                g.DrawLine(pen, cx - 1, cy - 5, cx - 1, cy);
+                g.DrawLine(pen, cx - 1, cy, cx + 4, cy);
+                break;
+            case GlyphKind.Close:
+                g.DrawLine(pen, cx - 5, cy - 5, cx + 5, cy + 5);
+                g.DrawLine(pen, cx + 5, cy - 5, cx - 5, cy + 5);
+                break;
+        }
+    }
+
+    private enum PresetGlyph { Save, Create, Delete }
+
+    /// <summary>Значки кнопок предустроек: 💾 сохранить, ➕ создать, 🗑 удалить.</summary>
+    private static void DrawPresetGlyph(Graphics g, Button b, PresetGlyph kind)
+    {
+        var color = b.ForeColor;
+        int cx = b.Width / 2, cy = b.Height / 2;
+        using var pen = new Pen(color, 1.4f);
+        switch (kind)
+        {
+            case PresetGlyph.Save:
+                // дискета: корпус + створка сверху + этикетка
+                g.DrawRectangle(pen, cx - 7, cy - 7, 14, 14);
+                g.DrawRectangle(pen, cx - 3, cy - 7, 6, 5);
+                g.DrawRectangle(pen, cx - 5, cy + 1, 10, 5);
+                break;
+            case PresetGlyph.Create:
+                // плюс в квадрате
+                g.DrawRectangle(pen, cx - 7, cy - 7, 14, 14);
+                g.DrawLine(pen, cx - 4, cy, cx + 4, cy);
+                g.DrawLine(pen, cx, cy - 4, cx, cy + 4);
+                break;
+            case PresetGlyph.Delete:
+                // корзина: крыша + корпус + ручка
+                g.DrawLine(pen, cx - 6, cy - 4, cx + 6, cy - 4);   // крышка
+                g.DrawLine(pen, cx - 3, cy - 7, cx + 3, cy - 7);   // ручка
+                g.DrawLine(pen, cx - 5, cy - 4, cx - 4, cy + 7);
+                g.DrawLine(pen, cx + 5, cy - 4, cx + 4, cy + 7);
+                g.DrawLine(pen, cx - 4, cy + 7, cx + 4, cy + 7);
+                g.DrawLine(pen, cx - 1, cy - 1, cx - 1, cy + 4);   // жёрдочки
+                g.DrawLine(pen, cx + 1, cy - 1, cx + 1, cy + 4);
+                break;
+        }
     }
 
     private void SelectPhysical(int num, Button btn)
     {
-        if (_page is LedPage) return; // LED-страница в оригинале игнорирует выбор (KEY_Cur_Page==4)
-        foreach (var b in _keyButtons.Concat(_encButtons)) ResetKeyColor(b);
+        if (_page is LedPage) return; // LED-страница в оригинале игнорирует выбор
         _state.SelectKey(num);
-        btn.BackColor = ThemeService.KeySelected;
-        RefreshAssignment();
+        UpdateKeyLabels();      // подписи + цвета (выбранная/настроенная)
+        RefreshAssignment();    // подсветка команд в каталоге
     }
 
-    private static void ResetKeyColor(Button b) => b.BackColor = ThemeService.KeyIdle;
-
-    private void OnLayerChanged(RadioButton r)
+    /// <summary>Подписи назначенного действия на кнопках KEY/K + их выделение (MK-53).</summary>
+    private void UpdateKeyLabels()
     {
-        int layer = r == _layer1 ? 1 : r == _layer2 ? 2 : 3;
-        // слой участвует в отчёте при Download (байт старшей тетрады, как в оригинале)
-        _currentLayer = layer;
-    }
-    private int _currentLayer = 1;
-
-    // ================= Страницы =================
-
-    private void ShowPage(int index)
-    {
-        _menuActiveIndex = index;
-        for (int i = 0; i < _menuButtons.Length; i++)
-            if (_menuButtons[i] is not null)
-                _menuButtons[i].BackColor = i == index ? ThemeService.MenuHover : ThemeService.MenuBg;
-
-        _pageHost.Controls.Clear();
-        _page = _menuTitles[index] switch
+        for (int i = 0; i < 16; i++)
         {
-            "KEY" => new KeysPage(_state, RefreshAssignment),
-            "Ctrl Shift Alt" => new FunPage(_state, RefreshAssignment),
-            "Multimedia" => new MediaPage(_state, RefreshAssignment),
-            "LED" => new LedPage(_state, RefreshAssignment),
-            _ => new MousePage(_state, RefreshAssignment),
-        };
-        _page.Dock = DockStyle.Fill;
-        _pageHost.Controls.Add(_page);
-        ApplyTheme();
-        ApplyLanguage();
+            int n = i + 1;
+            string action = _state.Describe(n);
+            _keyButtons[i].Text = action == "" ? $"KEY{n}" : $"KEY{n}\n{Trunc(action)}";
+            PaintKey(_keyButtons[i], n);
+        }
+        for (int i = 0; i < 9; i++)
+        {
+            int num = 13 + i;
+            string name = $"K{i / 3 + 1} {Sides[i % 3]}";
+            string action = _state.Describe(num);
+            _encButtons[i].Text = action == "" ? name : $"{name}\n{Trunc(action)}";
+            PaintKey(_encButtons[i], num);
+        }
     }
 
-    private void RefreshPage()
+    /// <summary>
+    /// Цвет кнопки KEY/K: выбранная — синий акцент; с назначением — зелёный;
+    /// иначе — обычный. Именно так «визуально видно, настроена кнопка или нет».
+    /// </summary>
+    private void PaintKey(Button b, int keyNum)
     {
-        if (_menuActiveIndex >= 0) ShowPage(_menuActiveIndex);
+        bool selected = keyNum == _state.SelectedKey;
+        bool assigned = b.Text.Contains('\n');
+        if (selected) ThemeService.StyleFlat(b, ThemeService.KeySelected, ThemeService.KeySelectedText);
+        else if (assigned) ThemeService.StyleFlat(b, ThemeService.KeyAssigned, ThemeService.KeyAssignedText);
+        else ThemeService.StyleFlat(b, ThemeService.KeyIdle, ThemeService.Text);
     }
 
-    private void RefreshAssignment()
+    private static string Trunc(string s) => s.Length <= 20 ? s : s[..19] + "…";
+
+    // ================= Кастомное окно без рамки (MK-53) =================
+
+    /// <summary>
+    /// Ресайз и перетаскивание для FormBorderStyle=None:
+    /// WM_NCHITTEST отдаёт края/углы (HTLEFT…), WM_GETMINMAXINFO ограничивает
+    /// максимизацию рабочей областью монитора (не залезает на таскбар).
+    /// </summary>
+    protected override void WndProc(ref Message m)
     {
-        _setText.Text = _state.KeysText;
-        _setFunText.Text = _state.FunsText;
+        if (m.Msg == NativeMethods.WM_NCHITTEST && WindowState == FormWindowState.Normal)
+        {
+            base.WndProc(ref m);
+            if ((int)m.Result == NativeMethods.HTCLIENT)
+            {
+                // экранные координаты из lParam (signed short каждая половина)
+                int lx = unchecked((short)(m.LParam.ToInt32() & 0xFFFF));
+                int ly = unchecked((short)((m.LParam.ToInt32() >> 16) & 0xFFFF));
+                var pt = PointToClient(new Point(lx, ly));
+                const int zone = 8;
+                bool left = pt.X < zone, right = pt.X >= Width - zone;
+                bool top = pt.Y < zone, bottom = pt.Y >= Height - zone;
+                int hit =
+                    top && left ? NativeMethods.HTTOPLEFT :
+                    top && right ? NativeMethods.HTTOPRIGHT :
+                    bottom && left ? NativeMethods.HTBOTTOMLEFT :
+                    bottom && right ? NativeMethods.HTBOTTOMRIGHT :
+                    left ? NativeMethods.HTLEFT :
+                    right ? NativeMethods.HTRIGHT :
+                    top ? NativeMethods.HTTOP :
+                    bottom ? NativeMethods.HTBOTTOM : NativeMethods.HTCLIENT;
+                if (hit != NativeMethods.HTCLIENT) m.Result = (IntPtr)hit;
+            }
+            return;
+        }
+
+        if (m.Msg == NativeMethods.WM_GETMINMAXINFO)
+        {
+            base.WndProc(ref m);
+            var mmi = (NativeMethods.MINMAXINFO)Marshal.PtrToStructure(m.LParam, typeof(NativeMethods.MINMAXINFO))!;
+            IntPtr monitor = NativeMethods.MonitorFromWindow(m.HWnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            if (monitor != IntPtr.Zero)
+            {
+                var mi = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf(typeof(NativeMethods.MONITORINFO)) };
+                if (NativeMethods.GetMonitorInfo(monitor, ref mi))
+                {
+                    var work = mi.rcWork;
+                    mmi.ptMaxPosition.x = work.left - mi.rcMonitor.left;
+                    mmi.ptMaxPosition.y = work.top - mi.rcMonitor.top;
+                    mmi.ptMaxSize.x = work.right - work.left;
+                    mmi.ptMaxSize.y = work.bottom - work.top;
+                    Marshal.StructureToPtr(mmi, m.LParam, true);
+                }
+            }
+            return;
+        }
+
+        base.WndProc(ref m);
     }
 
-    // ================= Устройство =================
+    // ================= Устройства =================
 
     private void ConnectDevice()
     {
-        if (_hid.Connect())
+        PopulateDevices();
+        TryConnectSelected();
+    }
+
+    private void PopulateDevices()
+    {
+        _comboGuard = true;
+        _deviceCombo.Items.Clear();
+        _devicePaths.Clear();
+        foreach (var (path, name) in HidService.Enumerate())
+        {
+            _devicePaths.Add(path);
+            _deviceCombo.Items.Add(name);
+        }
+        // по умолчанию — конфигурационный канал mi_01
+        int idx = _devicePaths.FindIndex(p => p.IndexOf("mi_01", StringComparison.OrdinalIgnoreCase) >= 0);
+        if (idx < 0 && _devicePaths.Count > 0) idx = 0;
+        if (idx >= 0) _deviceCombo.SelectedIndex = idx;
+        _comboGuard = false;
+    }
+
+    private void OnDeviceSelected()
+    {
+        if (_comboGuard) return;
+        TryConnectSelected();
+        RefreshPresets();
+    }
+
+    private void TryConnectSelected()
+    {
+        if (_deviceCombo.SelectedIndex < 0 || _deviceCombo.SelectedIndex >= _devicePaths.Count)
+        {
+            SetStatus(false);
+            return;
+        }
+        string path = _devicePaths[_deviceCombo.SelectedIndex];
+        if (_hid.Connect(path))
         {
             byte reportId = _hid.ProbeReportId();
-            _reportId = reportId;
             _state.ReportId = reportId;
             SetStatus(true, $"{LangService.T("Connected")} (ReportID={reportId})");
         }
-        else SetStatus(false, LangService.T("Not connected"));
+        else SetStatus(false);
+        RefreshPresets();
     }
 
     private void PollDevice()
     {
-        if (_hid.IsConnected && !_hid.CheckStillConnected())
-            SetStatus(false, LangService.T("Not connected"));
-        else if (_hid.IsConnected)
-            SetStatus(true, LangService.T("Connected"));
+        if (_hid.IsConnected)
+        {
+            if (!_hid.CheckStillConnected()) SetStatus(false);
+            else SetStatus(true);
+        }
+        else SetStatus(false);
 
         if (_flashTicks > 0 && --_flashTicks == 0) _flashLabel.Visible = false;
     }
 
-    private void SetStatus(bool ok, string text)
+    private void SetStatus(bool ok, string? text = null)
     {
-        _stateLabel.Text = text;
+        _stateLabel.Text = text ?? LangService.T(ok ? "Connected" : "Not connected");
         _stateLabel.BackColor = ok ? Color.FromArgb(0, 176, 80) : Color.FromArgb(200, 50, 50);
         _stateLabel.ForeColor = Color.White;
     }
 
-    /// <summary>ReportID с пробы при подключении (3→0→2, как KeyBoardVersion_Check оригинала).</summary>
-    private byte _reportId = 3;
+    private string CurrentDevicePath() =>
+        _deviceCombo.SelectedIndex >= 0 && _deviceCombo.SelectedIndex < _devicePaths.Count
+            ? _devicePaths[_deviceCombo.SelectedIndex]
+            : _hid.DevicePath;
 
-    /// <summary>
-    /// Залить назначение на устройство — побайтово по Download_Click оригинала
-    /// (reference/original-t1/decompiled/HIDTester/FormMain.cs:633-749).
-    /// </summary>
-    private void OnDownload()
+    private string CurrentDeviceType() => PresetService.DeviceTypeOf(CurrentDevicePath());
+
+    // ================= Предустановки (MK-53) =================
+
+    private void RefreshPresets()
+    {
+        _comboGuard = true;
+        string? sel = _presetCombo.SelectedItem as string;
+        _presetCombo.Items.Clear();
+        foreach (var name in PresetService.Names(CurrentDeviceType()))
+            _presetCombo.Items.Add(name);
+        if (sel is not null && _presetCombo.Items.Contains(sel)) _presetCombo.SelectedItem = sel;
+        _comboGuard = false;
+    }
+
+    private void OnPresetSelected()
+    {
+        if (_comboGuard) return;
+        if (_presetCombo.SelectedItem is not string name) return;
+        var preset = PresetService.Get(CurrentDeviceType(), name);
+        if (preset is null) return;
+        var map = new Dictionary<int, Assignment>();
+        foreach (var kv in preset.Keys)
+            if (int.TryParse(kv.Key, out int k)) map[k] = kv.Value;
+        _state.LoadAll(map);
+        UpdateKeyLabels();
+        RefreshAssignment();
+        ShowFlash(true, LangService.T("Preset loaded"));
+    }
+
+    private void OnPresetSave()
+    {
+        string? name = _presetCombo.SelectedItem as string;
+        if (name is null)
+        {
+            name = InputForm.Ask(this, LangService.T("Presets"), LangService.T("Preset name"));
+            if (string.IsNullOrEmpty(name)) return;
+        }
+        SavePreset(name);
+    }
+
+    private void OnPresetCreate()
+    {
+        string? name = InputForm.Ask(this, LangService.T("Presets"), LangService.T("Preset name"),
+            $"Preset {_presetCombo.Items.Count + 1}");
+        if (string.IsNullOrEmpty(name)) return;
+        SavePreset(name);
+    }
+
+    private void SavePreset(string name)
+    {
+        var preset = new Preset { Name = name };
+        foreach (var kv in _state.SnapshotAll()) preset.Keys[kv.Key.ToString()] = kv.Value;
+        PresetService.Put(CurrentDeviceType(), preset);
+        RefreshPresets();
+        _comboGuard = true;
+        _presetCombo.SelectedItem = name;
+        _comboGuard = false;
+        ShowFlash(true, LangService.T("Preset saved"));
+    }
+
+    private void OnPresetDelete()
+    {
+        if (_presetCombo.SelectedItem is not string name) return;
+        var res = MessageBox.Show(this, LangService.T("Delete preset?") + $"\n{name}",
+            LangService.T("Delete"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (res != DialogResult.Yes) return;
+        PresetService.Delete(CurrentDeviceType(), name);
+        RefreshPresets();
+    }
+
+    // ================= Слои: мгновенная запись (MK-53) =================
+
+    private void OnLayerButton(int layer)
+    {
+        _currentLayer = layer;
+        UpdateLayerButtons();
+        FlashLayer();
+    }
+
+    private void UpdateLayerButtons()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            bool active = _currentLayer == i + 1;
+            ThemeService.StyleFlat(_layerButtons[i],
+                active ? ThemeService.KeySelected : ThemeService.KeyIdle,
+                active ? ThemeService.KeySelectedText : ThemeService.Text);
+        }
+    }
+
+    /// <summary>Запись слоя на устройство: Send_SwLayer + флеш, с прогрессбаром.</summary>
+    private void FlashLayer()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
+        byte reportId = _state.ReportId;
+        byte layer = (byte)_currentLayer;
+        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
+        {
+            report(30, LangService.T("Writing layer"));
+            if (!_hid.Write(reportId, SwLayerPacket(layer))) return false;
+            report(70, LangService.T("Flash save"));
+            return _hid.Write(reportId, new byte[] { 0xAA, 0xAA });
+        });
+        ShowFlash(ok, ok ? LangService.T("Layer written") : null);
+    }
 
-        var pkt = new byte[8];
-        pkt[0] = _state.Buff[KeyState.IxKeyNum];
-        if (pkt[0] == 0) return;
+    private static byte[] SwLayerPacket(byte layer)
+    {
+        if (layer == 0) layer = 1;
+        return new byte[] { 0xA1, layer };
+    }
+
+    // ================= Заливка (Download) =================
+
+    /// <summary>
+    /// Собрать пакеты Download — побайтово по Download_Click оригинала
+    /// (reference/original-t1/decompiled/HIDTester/FormMain.cs:633-749).
+    /// null — нечего заливать (нет выбранной кнопки/неизвестный тип).
+    /// </summary>
+    private List<byte[]>? BuildDownloadPackets()
+    {
+        var data = new byte[8];
+        data[0] = _state.Buff[KeyState.IxKeyNum];
+        if (data[0] == 0) return null;
 
         byte type = _state.Buff[KeyState.IxType];
-        byte reportId = _reportId;
+        byte reportId = _state.ReportId;
+        var packets = new List<byte[]>();
 
         if (reportId == 0)
         {
-            pkt[1] = (byte)(type & 15);
+            data[1] = (byte)(type & 15);
         }
         else
         {
-            SendSwLayer(reportId);
-            pkt[1] = (byte)((_currentLayer << 4) | type);
+            packets.Add(SwLayerPacket((byte)_currentLayer));
+            data[1] = (byte)((_currentLayer << 4) | type);
         }
 
-        bool ok;
         switch (type & 15)
         {
             case 1:
             {
-                // группа клавиш: по одному пакету на клавишу, карта байтов —
-                // точно switch(b) оригинала (case0: Buff[4],0; case1: Buff[4],Buff[5]; …)
-                pkt[2] = _state.Buff[KeyState.IxGroup];
-                ok = true;
-                for (byte b = 0; b <= pkt[2]; b++)
+                // группа клавиш: карта байтов — точно switch(b) оригинала
+                data[2] = _state.Buff[KeyState.IxGroup];
+                for (byte b = 0; b <= data[2]; b++)
                 {
+                    var pkt = new byte[8];
+                    Array.Copy(data, pkt, 4);
                     pkt[3] = b;
                     switch (b)
                     {
@@ -318,60 +789,120 @@ public class MainForm : Form
                         case 4: pkt[4] = _state.Buff[10]; pkt[5] = _state.Buff[11]; break;
                         case 5: pkt[4] = _state.Buff[12]; pkt[5] = _state.Buff[13]; break;
                     }
-                    ok &= _hid.Write(reportId, pkt);
+                    packets.Add(pkt);
                 }
-                ok &= WriteFlash(reportId);
+                packets.Add(new byte[] { 0xAA, 0xAA });
                 break;
             }
             case 2: // медиа: array[2]=Buff[5], array[3]=Buff[6]
-                pkt[2] = _state.Buff[5];
-                pkt[3] = _state.Buff[6];
-                ok = _hid.Write(reportId, pkt) && WriteFlash(reportId);
+                data[2] = _state.Buff[5];
+                data[3] = _state.Buff[6];
+                packets.Add(data);
+                packets.Add(new byte[] { 0xAA, 0xAA });
                 break;
             case 8: // LED: array[2]=Buff[2]
-                pkt[2] = _state.Buff[KeyState.IxGroup];
-                ok = _hid.Write(reportId, pkt) && WriteFlashLed(reportId);
+                data[2] = _state.Buff[KeyState.IxGroup];
+                packets.Add(data);
+                packets.Add(new byte[] { 0xAA, 0xA1 });
                 break;
             case 3: // мышь: array[2..6]=Buff[5..9]
-                for (int i = 0; i < 5; i++) pkt[2 + i] = _state.Buff[5 + i];
-                ok = _hid.Write(reportId, pkt) && WriteFlash(reportId);
+                for (int i = 0; i < 5; i++) data[2 + i] = _state.Buff[5 + i];
+                packets.Add(data);
+                packets.Add(new byte[] { 0xAA, 0xAA });
                 break;
             default:
-                ShowFlash(false);
-                return;
+                return null;
+        }
+        return packets;
+    }
+
+    private void OnDownload()
+    {
+        if (!_hid.IsConnected) { ShowFlash(false); return; }
+        var packets = BuildDownloadPackets();
+        if (packets is null)
+        {
+            if (_state.Buff[KeyState.IxKeyNum] == 0) return; // не выбрана кнопка — тихо
+            ShowFlash(false);
+            return;
         }
 
+        byte reportId = _state.ReportId;
+        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
+        {
+            for (int i = 0; i < packets.Count; i++)
+            {
+                report((i + 1) * 100 / packets.Count,
+                    $"{LangService.T("Packet")} {i + 1}/{packets.Count}");
+                if (!_hid.Write(reportId, packets[i])) return false;
+            }
+            return true;
+        });
         ShowFlash(ok);
     }
-
-    /// <summary>Send_SwLayer оригинала: пакет 0xA1, слой (0→1), перед пакетами данных.</summary>
-    private void SendSwLayer(byte reportId)
-    {
-        byte layer = (byte)_currentLayer;
-        if (layer == 0) layer = 1;
-        _hid.Write(reportId, new byte[] { 0xA1, layer });
-    }
-
-    /// <summary>Команда флеша: 0xAA 0xAA (оригинал Send_WriteFlash_Cmd).</summary>
-    private bool WriteFlash(byte reportId) => _hid.Write(reportId, new byte[] { 0xAA, 0xAA });
-
-    /// <summary>Команда флеша LED: 0xAA 0xA1 (Send_WriteFlashLED_Cmd).</summary>
-    private bool WriteFlashLed(byte reportId) => _hid.Write(reportId, new byte[] { 0xAA, 0xA1 });
 
     private void OnCancel()
     {
         if (_state.SelectedKey == 0) return;
         _state.ClearAssignment();
-        foreach (var b in _keyButtons.Concat(_encButtons)) ResetKeyColor(b);
+        _state.Commit();
+        UpdateKeyLabels();      // подписи и цвета перерисуются сами
+        RefreshAssignment();    // подсветка каталога снимется
+    }
+
+    private void ShowFlash(bool ok, string? custom = null)
+    {
+        _flashLabel.Text = custom ?? LangService.T(ok ? "Download success" : "Download failed");
+        _flashLabel.ForeColor = ok ? ThemeService.Success : ThemeService.Danger;
+        _flashLabel.Visible = true;
+        _flashTicks = 6; // ~6 с
+    }
+
+    // ================= Страницы =================
+
+    private void ShowPage(int index)
+    {
+        _tabIndex = index;
+        for (int i = 0; i < _tabButtons.Length; i++)
+            if (_tabButtons[i] is not null)
+                ThemeService.StyleFlat(_tabButtons[i],
+                    i == index ? ThemeService.KeySelected : ThemeService.MenuBg,
+                    i == index ? ThemeService.KeySelectedText : ThemeService.Text);
+
+        _pageHost.Controls.Clear();
+        _page = _pageTitles[index] switch
+        {
+            "KEY" => new KeysPage(_state, OnPageChanged),
+            "Multimedia" => new MediaPage(_state, OnPageChanged),
+            "LED" => new LedPage(_state, OnPageChanged),
+            _ => new MousePage(_state, OnPageChanged),
+        };
+        _page.Dock = DockStyle.Fill;
+        _pageHost.Controls.Add(_page);
+        ApplyTheme();
+        ApplyLanguage();
         RefreshAssignment();
     }
 
-    private void ShowFlash(bool ok)
+    private void OnPageChanged()
     {
-        _flashLabel.Text = LangService.T(ok ? "Download success" : "Download failed");
-        _flashLabel.ForeColor = ok ? ThemeService.Success : ThemeService.Danger;
-        _flashLabel.Visible = true;
-        _flashTicks = 6; // ~6 с (20 тиков × 300 мс в оригинале)
+        UpdateKeyLabels();
+        RefreshAssignment();
+    }
+
+    private void RefreshPage()
+    {
+        if (_tabIndex >= 0) ShowPage(_tabIndex);
+    }
+
+    /// <summary>
+    /// Подсветка в каталоге: команды, входящие в назначение выбранной кнопки (MK-53).
+    /// </summary>
+    private void RefreshAssignment()
+    {
+        var parts = _state.SelectedKey == 0 ? new HashSet<string>() : _state.CurrentParts();
+        _page?.Highlight(parts);
+        _mods?.Highlight(parts);
     }
 
     // ================= Тема / язык =================
@@ -381,69 +912,91 @@ public class MainForm : Form
         ThemeService.Apply(this);
         BackColor = ThemeService.WindowBg;
 
-        // статус
-        _stateLabel.ForeColor = Color.White;
+        _grpKeys.BackColor = ThemeService.WindowBg;
+        _grpKeys.ForeColor = ThemeService.Text;
+        _grpEnc.BackColor = ThemeService.WindowBg;
+        _grpEnc.ForeColor = ThemeService.Text;
+        _tabs.BackColor = ThemeService.WindowBg;
 
-        // физические кнопки (KEY1–16, K1–K3): белые/тёмные с рамкой, ховер
-        foreach (var b in _keyButtons.Concat(_encButtons))
-            ThemeService.StyleFlat(b, ThemeService.KeyIdle);
+        // кнопки KEY/K: выбранная/настроенная/обычная — рисует UpdateKeyLabels
+        UpdateKeyLabels();
 
-        // выбранная — акцент с белым текстом
-        if (_state.SelectedKey > 0)
-        {
-            int idx = _state.SelectedKey <= 16 ? _state.SelectedKey - 1 : _state.SelectedKey - 13;
-            var arr = _state.SelectedKey <= 16 ? _keyButtons : _encButtons;
-            if (idx >= 0 && idx < arr.Length)
-                ThemeService.StyleFlat(arr[idx], ThemeService.KeySelected, ThemeService.KeySelectedText);
-        }
+        for (int i = 0; i < _tabButtons.Length; i++)
+            if (_tabButtons[i] is not null)
+                ThemeService.StyleFlat(_tabButtons[i],
+                    i == _tabIndex ? ThemeService.KeySelected : ThemeService.MenuBg,
+                    i == _tabIndex ? ThemeService.KeySelectedText : ThemeService.Text);
 
-        // меню страниц: активный — подсветка, остальные — фон меню
-        for (int i = 0; i < _menuButtons.Length; i++)
-            if (_menuButtons[i] is not null)
-                ThemeService.StyleFlat(_menuButtons[i],
-                    i == _menuActiveIndex ? ThemeService.MenuHover : ThemeService.MenuBg);
-
-        // Download — акцент; Cancel — обычный
         ThemeService.StyleAccent(_download);
         ThemeService.StyleFlat(_cancel, ThemeService.KeyIdle);
+        UpdateLayerButtons();
 
-        // комбобокс языка и кнопка темы
-        _langCombo.BackColor = ThemeService.InputBg;
-        _langCombo.ForeColor = ThemeService.Text;
-        ThemeService.StyleFlat(_themeBtn, ThemeService.KeyIdle);
-
-        // радиокнопки слоёв
-        foreach (var r in new[] { _layer1, _layer2, _layer3 })
+        foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
         {
-            r.BackColor = ThemeService.WindowBg;
-            r.ForeColor = ThemeService.Text;
+            c.BackColor = ThemeService.InputBg;
+            c.ForeColor = ThemeService.Text;
+        }
+        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
+            $"{DateTime.Now:HH:mm:ss.fff} after-set dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor} cur={ThemeService.Current}\n"); } catch { }
+        foreach (var b in new[] { _presetSave, _presetCreate, _presetDelete })
+            ThemeService.StyleFlat(b, ThemeService.KeyIdle);
+
+        _presetCaption.ForeColor = ThemeService.Text;
+
+        // ---- title bar (MK-53) ----
+        _titleBar.BackColor = ThemeService.MenuBg;
+        _titleLabel.ForeColor = ThemeService.Text;
+        foreach (var b in new[] { _btnMin, _btnMax, _btnClose })
+        {
+            b.BackColor = ThemeService.MenuBg;
+            b.ForeColor = ThemeService.Text;
+            b.FlatAppearance.MouseOverBackColor = b == _btnClose ? ThemeService.Danger : ThemeService.MenuHover;
+            b.FlatAppearance.MouseDownBackColor = b == _btnClose ? ThemeService.Danger : ThemeService.MenuHover;
+            b.Invalidate(); // перерисовать глифы новым цветом
         }
 
         _page?.ApplyTheme();
+        _mods?.ApplyTheme();
+        RefreshAssignment(); // вернуть подсветку каталога после перекраски
+        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
+            $"{DateTime.Now:HH:mm:ss.fff} end dev={_deviceCombo.BackColor}\n"); } catch { }
     }
 
     private void ApplyLanguage()
     {
-        _stateLabel.Text = LangService.T(_hid.IsConnected ? "Connected" : "Not connected");
-        _layer1.Text = LangService.T("Layer1");
-        _layer2.Text = LangService.T("Layer2");
-        _layer3.Text = LangService.T("Layer3");
+        _presetCaption.Text = LangService.T("Presets");
+        // подсказки кнопок-иконок предустроек (MK-53)
+        _tip.SetToolTip(_presetSave, LangService.T("Save"));
+        _tip.SetToolTip(_presetCreate, LangService.T("Create"));
+        _tip.SetToolTip(_presetDelete, LangService.T("Delete"));
+        _presetSave.Text = LangService.T("Save");
+        _presetCreate.Text = LangService.T("Create");
+        _presetDelete.Text = LangService.T("Delete");
         _download.Text = LangService.T("Download");
         _cancel.Text = LangService.T("Cancel");
-        _themeBtn.Text = LangService.T(ThemeService.Current == ThemeService.Kind.Light ? "Light" : "Dark");
-        _flashLabel.Text = LangService.T("Download success");
-        for (int i = 0; i < _menuButtons.Length; i++)
-            if (_menuButtons[i] is not null)
-                _menuButtons[i].Text = LangService.T(_menuTitles[i]);
+        for (int i = 0; i < _layerButtons.Length; i++)
+            _layerButtons[i].Text = LangService.T($"Layer{i + 1}");
+        for (int i = 0; i < _tabButtons.Length; i++)
+            if (_tabButtons[i] is not null)
+                _tabButtons[i].Text = LangService.T(_pageTitles[i]);
+        if (!_flashLabel.Visible) _flashLabel.Text = "";
+        _grpKeys.Text = LangService.T("KEY");
+        _grpEnc.Text = LangService.T("Encoders");
+        SetStatus(_hid.IsConnected);
         _page?.ApplyLanguage();
-        RefreshAssignment();
+        _mods?.ApplyLanguage();
+        UpdateKeyLabels();
 
-        // список языков — из lang\ (плюс всегда EN) — заполняется один раз
-        if (_langCombo.Items.Count == 0)
-        {
-            foreach (var code in LangService.Available()) _langCombo.Items.Add(code);
-            _langCombo.SelectedItem = LangService.Current;
-        }
-        else _langCombo.SelectedItem = LangService.Current;
+        // ---- списки темы и языка (ComboBox вместо кнопки, MK-53) ----
+        _comboGuard = true;
+        _themeCombo.Items.Clear();
+        _themeCombo.Items.Add(LangService.T("Light"));
+        _themeCombo.Items.Add(LangService.T("Dark"));
+        _themeCombo.SelectedIndex = ThemeService.Current == ThemeService.Kind.Light ? 0 : 1;
+
+        _langCombo.Items.Clear();
+        foreach (var code in LangService.Available()) _langCombo.Items.Add(code);
+        _langCombo.SelectedItem = LangService.Current;
+        _comboGuard = false;
     }
 }

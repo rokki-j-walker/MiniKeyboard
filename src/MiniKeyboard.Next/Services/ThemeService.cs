@@ -50,6 +50,14 @@ public static class ThemeService
     public static Color KeySelected => Color.FromArgb(47, 111, 237);   // #2F6FED
     public static Color KeySelectedText => Color.White;
 
+    /// <summary>Кнопка/команда С назначением (выделение в каталоге и на KEY/K).</summary>
+    public static Color KeyAssigned => Current == Kind.Light
+        ? Color.FromArgb(209, 250, 229)   // #D1FAE5 — светло-зелёный
+        : Color.FromArgb(20, 83, 45);      // #14532D — тёмно-зелёный
+    public static Color KeyAssignedText => Current == Kind.Light
+        ? Color.FromArgb(20, 83, 45)       // #14532D
+        : Color.FromArgb(167, 243, 208);   // #A7F3D0
+
     public static Color Text => Current == Kind.Light
         ? Color.FromArgb(27, 36, 48)       // #1B2430
         : Color.FromArgb(229, 234, 242);   // #E5EAF2
@@ -87,7 +95,15 @@ public static class ThemeService
         Changed?.Invoke();
     }
 
-    /// <summary>Рекурсивно применить базовую палитру к окну и всем потомкам.</summary>
+    /// <summary>
+    /// Рекурсивно применить базовую палитру к окну и всем потомкам.
+    /// Панели/группы тоже перекрашиваем — иначе при смене темы фон остаётся
+    /// старым (шапка, подвал, title bar, SplitterPanel) — MK-53.
+    /// FlowLayoutPanel (страницы каталога и ряды) не трогаем: они прозрачны
+    /// или красят себя сами (BasePage.ApplyTheme → Surface).
+    /// Label/PictureBox делаем прозрачными — их дефолтный светлый фон
+    /// «прилипал» к тёмной теме белыми плашками.
+    /// </summary>
     public static void Apply(Control root)
     {
         root.BackColor = root switch
@@ -95,6 +111,9 @@ public static class ThemeService
             Form => WindowBg,
             TextBox => InputBg,
             SplitContainer => WindowBg,
+            FlowLayoutPanel => root.BackColor,   // страницы/ряды — свои цвета
+            Panel or GroupBox => WindowBg,       // шапка, подвал, title bar, хосты, группы
+            Label or PictureBox => Color.Transparent, // подписи без своей плашки
             _ => root.BackColor,
         };
         root.ForeColor = Text;

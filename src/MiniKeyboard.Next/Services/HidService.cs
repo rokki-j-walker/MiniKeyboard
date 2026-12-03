@@ -42,6 +42,75 @@ public sealed class HidService : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Список поддерживаемых устройств для выпадающего списка в шапке (MK-53).
+    /// Только наш VID 0x1189 И только конфигурационный канал mi_01 — это те
+    /// интерфейсы, которые программа реально умеет обслуживать. Прочие USB/HID
+    /// устройства и чужие интерфейсы в список не попадают.
+    /// </summary>
+    public static List<(string Path, string Name)> Enumerate()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            foreach (var d in HidDevices.Enumerate(Vid))
+            {
+                var p = d.DevicePath;
+                if (p.IndexOf("mi_01", StringComparison.OrdinalIgnoreCase) == -1) continue;
+                list.Add((p, NameOf(p)));
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    /// <summary>Человекочитаемое имя: «mi_01 · 26bc2a16» (инстанс из пути, стабилен между запусками).</summary>
+    private static string NameOf(string path)
+    {
+        // путь вида \\?\hid#vid_1189&pid_8890&mi_01#c&26bc2a16&0&0000#{guid}
+        // инстанс — после ВТОРОГО '#': c&26bc2a16&0&0000 → берём первый сегмент
+        string iface = "mi_01";
+        string inst = "";
+        try
+        {
+            int h1 = path.IndexOf('#');
+            int h2 = h1 >= 0 ? path.IndexOf('#', h1 + 1) : -1;
+            if (h2 > h1)
+            {
+                var parts = path.Substring(h2 + 1).Split('#')[0].Split('&');
+                if (parts.Length > 1) inst = parts[1];
+            }
+        }
+        catch { }
+        return string.IsNullOrEmpty(inst) ? iface : $"{iface} · {inst}";
+    }
+
+    /// <summary>Подключиться к конкретному интерфейсу (выбор в списке устройств).</summary>
+    public bool Connect(string path)
+    {
+        Disconnect();
+        try
+        {
+            foreach (var d in HidDevices.Enumerate(Vid))
+            {
+                if (!string.Equals(d.DevicePath, path, StringComparison.OrdinalIgnoreCase)) continue;
+                if (d.DevicePath.IndexOf("mi_01", StringComparison.OrdinalIgnoreCase) == -1)
+                {
+                    // конфигурационный канал только mi_01 — остальные не открываем
+                    Log($"HID: {path} — не mi_01, пропуск");
+                    return false;
+                }
+                d.OpenDevice();
+                _device = d;
+                DevicePath = d.DevicePath;
+                Log($"HID: открыт по выбору {DevicePath} (IsOpen={d.IsOpen})");
+                return true;
+            }
+        }
+        catch (Exception ex) { Log($"HID: исключение {ex.Message}"); }
+        return false;
+    }
+
     private static void Log(string msg)
     {
         try

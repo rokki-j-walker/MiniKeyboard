@@ -11,6 +11,7 @@ static class Program
         SettingsService.Load();  // язык/тема из %APPDATA% — ДО LangService
         LangService.Load();      // lang\*.json рядом с exe
         ThemeService.Load();     // тема из настроек
+        PresetService.Load();    // предустановки по типу устройства (MK-53)
         Application.Run(new MainForm());
     }
 }

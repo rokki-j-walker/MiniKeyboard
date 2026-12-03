@@ -6,6 +6,13 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- MK-54: экономия памяти (цель ≤25 МБ Working Set) -->
+    <!-- PlatformTarget=x86 отклонён: на машине нет x86-рантайма, замер до оптимизации WS=70 МБ -->
+    <InvariantGlobalization>true</InvariantGlobalization>   <!-- не грузим ICU (~5-10 МБ) -->
+    <ConcurrentGarbageCollector>false</ConcurrentGarbageCollector>
+    <TieredCompilation>false</TieredCompilation>            <!-- меньше фонового JIT-кода -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
   </PropertyGroup>
 
   <ItemGroup>
