@@ -62,7 +62,8 @@ public class MainForm : Form
     private readonly Button _btnClose = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     // ================= Левая колонка =================
-    private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 234), Location = new Point(10, 8) };
+    // высоты под полную подпись действия на кнопке (MK-55: команда видна всегда)
+    private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 308), Location = new Point(10, 8) };
     // по рамке-группе на энкодер: «один энкодер — три действия» (MK-53, заказчик)
     private readonly GroupBox[] _grpEnc = new GroupBox[3];    // K1, K2, K3
     private readonly Button[] _keyButtons = new Button[16];   // KEY1..KEY16
@@ -70,14 +71,16 @@ public class MainForm : Form
     private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
     // ================= Правая часть: вкладки + каталог =================
-    // «Клавиши» разбиты на 4 вкладки (MK-53, указание заказчика):
-    // цифры / num-блок / служебные / буквы и знаки
-    private readonly string[] _pageTitles = { "Digits", "NumPad", "SystemKeys", "Letters", "Multimedia", "LED", "Mouse" };
-    private readonly Button[] _tabButtons = new Button[7];
+    // «Клавиши» разбиты на вкладки (MK-53/57/58, указания заказчика):
+    // цифры (+ нумпад без дублей) / служебные / буквы и знаки
+    private readonly string[] _pageTitles = { "Digits", "SystemKeys", "Letters", "Multimedia", "LED", "Mouse" };
+    private readonly Button[] _tabButtons = new Button[6];
     private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
     private int _tabIndex = -1;
+    /// <summary>Кэш страниц каталога: не пересоздаём при переключении вкладок (MK-54, п.4).</summary>
+    private readonly Dictionary<int, BasePage> _pageCache = new();
 
     // ================= Постоянный блок модификаторов (MK-53) =================
     private FunPage? _mods;
@@ -210,8 +213,8 @@ public class MainForm : Form
             var b = new Button
             {
                 Text = $"KEY{n}",
-                Size = new Size(72, 46),
-                Location = new Point(10 + (i % 4) * 78, 24 + (i / 4) * 50),
+                Size = new Size(72, 66),
+                Location = new Point(10 + (i % 4) * 78, 24 + (i / 4) * 70),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font(Font.FontFamily, 8.25f),
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -227,8 +230,8 @@ public class MainForm : Form
             var grp = new GroupBox
             {
                 Text = $"K{k + 1}",
-                Size = new Size(326, 80),
-                Location = new Point(10, 250 + k * 86),
+                Size = new Size(326, 90),
+                Location = new Point(10, 324 + k * 96),
             };
             for (int s = 0; s < 3; s++)
             {
@@ -237,7 +240,7 @@ public class MainForm : Form
                 var b = new Button
                 {
                     Text = Sides[s], // префикс K1/K2/K3 уже в заголовке группы
-                    Size = new Size(98, 42),
+                    Size = new Size(98, 60),
                     Location = new Point(10 + s * 104, 24),
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font(Font.FontFamily, 8.25f),
@@ -281,8 +284,8 @@ public class MainForm : Form
         foreach (var g in _grpEnc) split.Panel1.Controls.Add(g);
 
         // постоянный блок модификаторов под каталогом (MK-53: виден всегда, не зависит от вкладки).
-        // 230 = 5 строк (одиночные 1 + комбинации 2 + Shift-символы 2) × 42 + отступы страницы
-        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 230 };
+        // MK-59: только базовый ряд одиночных модификаторов — 16 + 8×2 отступы + 16 padding = 56
+        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 56 };
 
         // в правой панели: сначала Fill (каталог), затем Top (вкладки) и Bottom (модификаторы) —
         // докинг идёт в обратном порядке добавления, Fill должен быть первым
@@ -462,40 +465,44 @@ public class MainForm : Form
         RefreshAssignment();    // подсветка команд в каталоге
     }
 
-    /// <summary>Подписи назначенного действия на кнопках KEY/K + их выделение (MK-53).</summary>
+    /// <summary>Подписи назначенного действия на кнопках KEY/K + их выделение (MK-53/55).</summary>
     private void UpdateKeyLabels()
     {
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
             string action = _state.Describe(n);
-            _keyButtons[i].Text = action == "" ? $"KEY{n}" : $"KEY{n}\n{Trunc(action)}";
-            PaintKey(_keyButtons[i], n);
+            bool assigned = action != "";
+            // MK-55: пустое назначение → «---»; действие — целиком, без обрезки
+            _keyButtons[i].Text = assigned
+                ? $"KEY{n}\n{LangService.T(action)}"
+                : $"KEY{n}\n{LangService.T("---")}";
+            PaintKey(_keyButtons[i], n, assigned);
         }
         for (int i = 0; i < 9; i++)
         {
             int num = 13 + i;
             string name = LangService.T(Sides[i % 3]); // группа уже подписана K1/K2/K3
             string action = _state.Describe(num);
-            _encButtons[i].Text = action == "" ? name : $"{name}\n{Trunc(action)}";
-            PaintKey(_encButtons[i], num);
+            bool assigned = action != "";
+            _encButtons[i].Text = assigned
+                ? $"{name}\n{LangService.T(action)}"
+                : $"{name}\n{LangService.T("---")}";
+            PaintKey(_encButtons[i], num, assigned);
         }
     }
 
     /// <summary>
     /// Цвет кнопки KEY/K: выбранная — синий акцент; с назначением — зелёный;
-    /// иначе — обычный. Именно так «визуально видно, настроена кнопка или нет».
+    /// пустая («---») — приглушённый текст; иначе — обычный.
     /// </summary>
-    private void PaintKey(Button b, int keyNum)
+    private void PaintKey(Button b, int keyNum, bool assigned)
     {
         bool selected = keyNum == _state.SelectedKey;
-        bool assigned = b.Text.Contains('\n');
         if (selected) ThemeService.StyleFlat(b, ThemeService.KeySelected, ThemeService.KeySelectedText);
         else if (assigned) ThemeService.StyleFlat(b, ThemeService.KeyAssigned, ThemeService.KeyAssignedText);
-        else ThemeService.StyleFlat(b, ThemeService.KeyIdle, ThemeService.Text);
+        else ThemeService.StyleFlat(b, ThemeService.KeyIdle, ThemeService.TextSecondary);
     }
-
-    private static string Trunc(string s) => s.Length <= 20 ? s : s[..19] + "…";
 
     // ================= Кастомное окно без рамки (MK-53) =================
 
@@ -616,7 +623,14 @@ public class MainForm : Form
         else SetStatus(false);
 
         if (_flashTicks > 0 && --_flashTicks == 0) _flashLabel.Visible = false;
+
+        // MK-54: HidLibrary.IsConnected аллоцирует ~10 КБ/тик, а бюджет Gen0 высок
+        // (50 МБ) — без сборки Private растёт десятками МБ за полчаса (замер dotnet-counters).
+        // Gen0-сборка на куче ~2 МБ — микросекунды; держим память плоской.
+        if (++_pollTicks % 15 == 0) GC.Collect(0);
     }
+
+    private int _pollTicks;
 
     private void SetStatus(bool ok, string? text = null)
     {
@@ -871,18 +885,22 @@ public class MainForm : Form
                     i == index ? ThemeService.KeySelectedText : ThemeService.Text);
 
         _pageHost.Controls.Clear();
-        _page = _pageTitles[index] switch
+        if (!_pageCache.TryGetValue(index, out var page))
         {
-            "Digits" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
-            "NumPad" => new KeysPage(_state, OnPageChanged, KeysSection.NumPad),
-            "SystemKeys" => new KeysPage(_state, OnPageChanged, KeysSection.System),
-            "Letters" => new KeysPage(_state, OnPageChanged, KeysSection.Letters),
-            "Multimedia" => new MediaPage(_state, OnPageChanged),
-            "LED" => new LedPage(_state, OnPageChanged),
-            _ => new MousePage(_state, OnPageChanged),
-        };
-        _page.Dock = DockStyle.Fill;
-        _pageHost.Controls.Add(_page);
+            page = _pageTitles[index] switch
+            {
+                "Digits" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
+                "SystemKeys" => new KeysPage(_state, OnPageChanged, KeysSection.System),
+                "Letters" => new KeysPage(_state, OnPageChanged, KeysSection.Letters),
+                "Multimedia" => new MediaPage(_state, OnPageChanged),
+                "LED" => new LedPage(_state, OnPageChanged),
+                _ => new MousePage(_state, OnPageChanged),
+            };
+            page.Dock = DockStyle.Fill;
+            _pageCache[index] = page;
+        }
+        _page = page;
+        _pageHost.Controls.Add(page);
         ApplyTheme();
         ApplyLanguage();
         RefreshAssignment();

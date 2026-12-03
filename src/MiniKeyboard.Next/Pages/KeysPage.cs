@@ -2,12 +2,11 @@ using MiniKeyboard.Next.Core;
 
 namespace MiniKeyboard.Next.Pages;
 
-/// <summary>Раздел вкладки «Клавиши» (MK-53: заказчик разделил «Клавиши» на 4 вкладки).</summary>
+/// <summary>Раздел вкладки «Клавиши» (MK-53/57/58: по указаниям заказчика).</summary>
 public enum KeysSection
 {
-    Digits,    // цифровой ряд 1–0 со знаками
-    NumPad,    // NumLock + 1…9/0/. + арифметика нумпада
-    System,    // всё, что не буквы и не символы: ESC/F1–F12, служебные, пробел, стрелки…
+    Digits,    // цифровой ряд 1–0 со знаками + операции нумпада (дубли цифр убраны — MK-57)
+    System,    // всё, что не буквы и не символы: ESC/F1–F12, служебные, навигация, стрелки
     Letters,   // буквы и знаки
 }
 
@@ -25,42 +24,30 @@ public sealed class KeysPage : BasePage
         switch (section)
         {
             case KeysSection.Digits: BuildDigits(); break;
-            case KeysSection.NumPad: BuildNumPad(); break;
             case KeysSection.System: BuildSystem(); break;
             default: BuildLetters(); break;
         }
     }
 
-    /// <summary>Цифры: цифровой ряд (ряд 3 оригинала).</summary>
+    /// <summary>
+    /// Цифры: основной цифровой ряд (ряд 3 оригинала) + операции нумпада.
+    /// Цифры нумпада 1…9/0/· УБРАНЫ как дубли основного ряда (MK-57).
+    /// </summary>
     private void BuildDigits()
     {
-        var r = new RowPanel();
+        var r1 = new RowPanel();
         string[] labels = { "~ 、", "! 1", "@ 2", "# 3", "$ 4", "% 5", "^ 6", "＆ 7", "* 8", "( 9", ") 0", "￣－", "＋=" };
         byte[] codes = { 53, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46 };
         for (int i = 0; i < labels.Length; i++)
         {
             int idx = i;
-            r.Controls.Add(Mk(labels[idx], () => Put(codes[idx], labels[idx]), 54));
+            r1.Controls.Add(Mk(labels[idx], () => Put(codes[idx], labels[idx]), 54));
         }
-        Controls.Add(r);
-    }
-
-    /// <summary>Num-блок: NumLock + цифры нумпада + операции (ряд 8 оригинала).</summary>
-    private void BuildNumPad()
-    {
-        var r1 = new RowPanel();
-        r1.Controls.Add(Mk("NumLock", () => Put(83, "Num"), 97, 34, "Num"));
-        for (byte n = 1; n <= 9; n++)
-        {
-            byte num = n;
-            r1.Controls.Add(Mk(num.ToString(), () => Put((byte)(88 + num), num.ToString()), 50));
-        }
-        r1.Controls.Add(Mk("0", () => Put(98, "0"), 50));
-        r1.Controls.Add(Mk("·", () => Put(99, "."), 50, 34, "."));
         Controls.Add(r1);
 
-        // операции нумпада (коды 84–87 — из ряда 7 оригинала)
+        // операции нумпада + NumLock (не дубли — свои HID-коды 83–87)
         var r2 = new RowPanel();
+        r2.Controls.Add(Mk("NumLock", () => Put(83, "Num"), 97, 34, "Num"));
         r2.Controls.Add(Mk("＋", () => Put(87, "+"), 54, 34, "+"));
         r2.Controls.Add(Mk("－", () => Put(86, "-"), 54, 34, "-"));
         r2.Controls.Add(Mk("×", () => Put(85, "*"), 54, 34, "*"));
@@ -68,10 +55,13 @@ public sealed class KeysPage : BasePage
         Controls.Add(r2);
     }
 
-    /// <summary>Служебные: всё, что не буквы и не символы (строки 1, 2, части 6–7 оригинала).</summary>
+    /// <summary>
+    /// Служебные: кластеры по логике (MK-58, заказчик):
+    /// F-кластер → системные → навигация Home/End/PgUp/PgDn → стрелки рядом → ввод.
+    /// </summary>
     private void BuildSystem()
     {
-        // ряд 1: ESC, F1–F12, ← (стрелка влево — как в оригинале)
+        // кластер 1: ESC, F1–F12
         var r1 = new RowPanel();
         r1.Controls.Add(Mk("ESC", () => Put(41, "ESC"), 60));
         for (byte i = 0; i < 12; i++)
@@ -79,18 +69,14 @@ public sealed class KeysPage : BasePage
             byte code = (byte)(58 + i);
             r1.Controls.Add(Mk($"F{i + 1}", () => Put(code, $"F{i + 1}"), 52));
         }
-        r1.Controls.Add(Mk("←", () => Put(80, "←"), 46));
         Controls.Add(r1);
 
-        // ряд 2: служебные + →. Ширины по замеру TextRenderer (+16), Margin 1 —
-        // весь ряд влезает в каталог одной строкой (836 + 20 = 856 ≤ 870)
+        // кластер 2: системные (печати) + Insert/Delete/Menu
         var r2 = new RowPanel();
         foreach (var (label, code, w) in new (string, byte, int)[]
         {
             ("PrtScSysRq", 70, 109), ("ScrollLock", 71, 101), ("PauseBreak", 72, 112),
-            ("Insert", 73, 69), ("Delete", 76, 75), ("Home", 74, 72),
-            ("Page Up", 75, 90), ("Page Down", 78, 112), ("End", 77, 55),
-            ("→", 79, 41),
+            ("Insert", 73, 69), ("Delete", 76, 75), ("Menu", 101, 76),
         })
         {
             var b = Mk(label, () => Put(code, label), w);
@@ -99,17 +85,35 @@ public sealed class KeysPage : BasePage
         }
         Controls.Add(r2);
 
-        // ряд 3: Tab/CapsLock/Enter/пробел/Backspace/Menu + оставшиеся стрелки ↑↓
+        // кластер 3: навигация — Home/End/PageUp/PageDown рядом (MK-58)
         var r3 = new RowPanel();
-        r3.Controls.Add(Mk("Tab", () => Put(43, "Tab"), 70));
-        r3.Controls.Add(Mk("CapsLock", () => Put(57, "Caps"), 97, 34, "Caps"));
-        r3.Controls.Add(Mk("Enter", () => Put(40, "Enter"), 70));
-        r3.Controls.Add(Mk("Space", () => Put(44, "Space"), 76));
-        r3.Controls.Add(Mk("← Backspace", () => Put(42, "Bksp"), 126, 34, "Bksp"));
-        r3.Controls.Add(Mk("▤", () => Put(101, "Menu"), 54, 34, "Menu"));
-        r3.Controls.Add(Mk("↑", () => Put(82, "↑"), 46));
-        r3.Controls.Add(Mk("↓", () => Put(81, "↓"), 46));
+        foreach (var (label, code, w) in new (string, byte, int)[]
+        {
+            ("Home", 74, 72), ("End", 77, 55), ("Page Up", 75, 90), ("Page Down", 78, 112),
+        })
+        {
+            var b = Mk(label, () => Put(code, label), w);
+            b.Margin = new Padding(1);
+            r3.Controls.Add(b);
+        }
         Controls.Add(r3);
+
+        // кластер 4: стрелки рядом (MK-58)
+        var r4 = new RowPanel();
+        r4.Controls.Add(Mk("←", () => Put(80, "←"), 46));
+        r4.Controls.Add(Mk("↑", () => Put(82, "↑"), 46));
+        r4.Controls.Add(Mk("↓", () => Put(81, "↓"), 46));
+        r4.Controls.Add(Mk("→", () => Put(79, "→"), 46));
+        Controls.Add(r4);
+
+        // кластер 5: ввод
+        var r5 = new RowPanel();
+        r5.Controls.Add(Mk("Tab", () => Put(43, "Tab"), 70));
+        r5.Controls.Add(Mk("CapsLock", () => Put(57, "Caps"), 97, 34, "Caps"));
+        r5.Controls.Add(Mk("Enter", () => Put(40, "Enter"), 70));
+        r5.Controls.Add(Mk("Space", () => Put(44, "Space"), 76));
+        r5.Controls.Add(Mk("← Backspace", () => Put(42, "Bksp"), 126, 34, "Bksp"));
+        Controls.Add(r5);
     }
 
     /// <summary>Буквы и знаки: A–Z + скобки/знаки (коды сверены с BasicKeys оригинала).</summary>
