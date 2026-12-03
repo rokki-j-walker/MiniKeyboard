@@ -24,7 +24,7 @@ public class MainForm : Form
         Width = 170,
         Location = new Point(96, 14),
     };
-    private readonly Label _stateLabel = new() { Size = new Size(170, 26), Location = new Point(194, 15), TextAlign = ContentAlignment.MiddleCenter };
+    private readonly Label _stateLabel = new() { Size = new Size(220, 26), Location = new Point(194, 15), TextAlign = ContentAlignment.MiddleCenter };
 
     private readonly Label _presetCaption = new() { AutoSize = true, Text = "Presets", Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly ComboBox _presetCombo = new()
@@ -63,14 +63,17 @@ public class MainForm : Form
 
     // ================= Левая колонка =================
     private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 234), Location = new Point(10, 8) };
-    private readonly GroupBox _grpEnc = new() { Text = "Encoders", Size = new Size(326, 188), Location = new Point(10, 250) };
+    // по рамке-группе на энкодер: «один энкодер — три действия» (MK-53, заказчик)
+    private readonly GroupBox[] _grpEnc = new GroupBox[3];    // K1, K2, K3
     private readonly Button[] _keyButtons = new Button[16];   // KEY1..KEY16
     private readonly Button[] _encButtons = new Button[9];    // K1..K3 × Left/Centre/Right
     private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
     // ================= Правая часть: вкладки + каталог =================
-    private readonly string[] _pageTitles = { "KEY", "Multimedia", "LED", "Mouse" };
-    private readonly Button[] _tabButtons = new Button[4];
+    // «Клавиши» разбиты на 4 вкладки (MK-53, указание заказчика):
+    // цифры / num-блок / служебные / буквы и знаки
+    private readonly string[] _pageTitles = { "Digits", "NumPad", "SystemKeys", "Letters", "Multimedia", "LED", "Mouse" };
+    private readonly Button[] _tabButtons = new Button[7];
     private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
@@ -114,22 +117,6 @@ public class MainForm : Form
         _poll.Tick += (_, _) => PollDevice();
         _poll.Start();
         Load += (_, _) => ConnectDevice();
-        Shown += (_, _) =>
-        {
-            try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
-                $"{DateTime.Now:HH:mm:ss.fff} SHOWN dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor} hnd={_deviceCombo.IsHandleCreated} cur={ThemeService.Current}\n"); } catch { }
-            foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
-            { c.BackColor = ThemeService.InputBg; c.ForeColor = ThemeService.Text; c.Invalidate(); c.Update(); }
-            // контроль через секунду: цвет сброшен или нативный рендер игнорит
-            var t = new System.Windows.Forms.Timer { Interval = 1500 };
-            t.Tick += (_, _) =>
-            {
-                t.Stop(); t.Dispose();
-                try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
-                    $"{DateTime.Now:HH:mm:ss.fff} +1.5s dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor}\n"); } catch { }
-            };
-            t.Start();
-        };
         FormClosing += (_, _) => { _poll.Stop(); _hid.Dispose(); };
     }
 
@@ -137,6 +124,10 @@ public class MainForm : Form
 
     private void BuildUi()
     {
+        // ---- ComboBox: owner-draw в цветах темы (MK-53: нативный рендер игнорирует BackColor) ----
+        foreach (var cb in new[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
+            ThemeService.StyleCombo(cb);
+
         // ---- кастомный title bar (MK-53: тема/язык слева от кнопок окна) ----
         // Size ДО добавления детей: Anchor-правки считаются от текущей ширины панели
         _titleBar.Size = new Size(ClientSize.Width, 32);
@@ -230,43 +221,53 @@ public class MainForm : Form
             _grpKeys.Controls.Add(b);
         }
 
-        // ---- левая колонка: крутилки K1–K3 × Left/Centre/Right ----
-        for (int i = 0; i < 9; i++)
+        // ---- левая колонка: крутилки — рамка-группа на каждый энкодер (MK-53) ----
+        for (int k = 0; k < 3; k++)
         {
-            int num = 13 + i; // 13..21 как в оригинале
-            var b = new Button
+            var grp = new GroupBox
             {
-                Text = $"K{i / 3 + 1} {Sides[i % 3]}",
-                Size = new Size(98, 46),
-                Location = new Point(10 + (i % 3) * 104, 24 + (i / 3) * 50),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font.FontFamily, 8.25f),
-                TextAlign = ContentAlignment.MiddleCenter,
+                Text = $"K{k + 1}",
+                Size = new Size(326, 80),
+                Location = new Point(10, 250 + k * 86),
             };
-            b.Click += (_, _) => SelectPhysical(num, b);
-            _encButtons[i] = b;
-            _grpEnc.Controls.Add(b);
+            for (int s = 0; s < 3; s++)
+            {
+                int i = k * 3 + s;
+                int num = 13 + i; // 13..21 как в оригинале
+                var b = new Button
+                {
+                    Text = Sides[s], // префикс K1/K2/K3 уже в заголовке группы
+                    Size = new Size(98, 42),
+                    Location = new Point(10 + s * 104, 24),
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font(Font.FontFamily, 8.25f),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                };
+                b.Click += (_, _) => SelectPhysical(num, b);
+                _encButtons[i] = b;
+                grp.Controls.Add(b);
+            }
+            _grpEnc[k] = grp;
         }
 
         // ---- правая часть: вкладки команд (модификаторы — отдельный блок снизу) ----
-        int[] tabW = { 100, 140, 80, 100 };
-        int tabX = 6;
+        // ширины/позиции считает LayoutTabs по фактическому тексту (смена языка меняет ширину)
         for (int i = 0; i < _pageTitles.Length; i++)
         {
             int idx = i;
             var b = new Button
             {
                 Text = _pageTitles[i],
-                Size = new Size(tabW[i], 30),
-                Location = new Point(tabX, 5),
+                Size = new Size(100, 30),
+                Location = new Point(6, 5),
                 FlatStyle = FlatStyle.Flat,
                 Margin = new Padding(0),
             };
-            tabX += tabW[i] + 6;
             b.Click += (_, _) => ShowPage(idx);
             _tabButtons[i] = b;
             _tabs.Controls.Add(b);
         }
+        LayoutTabs();
 
         var split = new SplitContainer
         {
@@ -277,7 +278,7 @@ public class MainForm : Form
             FixedPanel = FixedPanel.Panel1,
         };
         split.Panel1.Controls.Add(_grpKeys);
-        split.Panel1.Controls.Add(_grpEnc);
+        foreach (var g in _grpEnc) split.Panel1.Controls.Add(g);
 
         // постоянный блок модификаторов под каталогом (MK-53: виден всегда, не зависит от вкладки).
         // 230 = 5 строк (одиночные 1 + комбинации 2 + Shift-символы 2) × 42 + отступы страницы
@@ -328,7 +329,7 @@ public class MainForm : Form
 
         // группы в левой панели — без динамики (FixedPanel), Anchor только Top|Left
         _grpKeys.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        _grpEnc.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        foreach (var g in _grpEnc) g.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _deviceCombo.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _stateLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _flashLabel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
@@ -474,7 +475,7 @@ public class MainForm : Form
         for (int i = 0; i < 9; i++)
         {
             int num = 13 + i;
-            string name = $"K{i / 3 + 1} {Sides[i % 3]}";
+            string name = LangService.T(Sides[i % 3]); // группа уже подписана K1/K2/K3
             string action = _state.Describe(num);
             _encButtons[i].Text = action == "" ? name : $"{name}\n{Trunc(action)}";
             PaintKey(_encButtons[i], num);
@@ -872,7 +873,10 @@ public class MainForm : Form
         _pageHost.Controls.Clear();
         _page = _pageTitles[index] switch
         {
-            "KEY" => new KeysPage(_state, OnPageChanged),
+            "Digits" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
+            "NumPad" => new KeysPage(_state, OnPageChanged, KeysSection.NumPad),
+            "SystemKeys" => new KeysPage(_state, OnPageChanged, KeysSection.System),
+            "Letters" => new KeysPage(_state, OnPageChanged, KeysSection.Letters),
             "Multimedia" => new MediaPage(_state, OnPageChanged),
             "LED" => new LedPage(_state, OnPageChanged),
             _ => new MousePage(_state, OnPageChanged),
@@ -882,6 +886,24 @@ public class MainForm : Form
         ApplyTheme();
         ApplyLanguage();
         RefreshAssignment();
+    }
+
+    /// <summary>Ширины и позиции вкладок по фактическому тексту (при смене языка — заново).</summary>
+    private void LayoutTabs()
+    {
+        int x = 6;
+        for (int i = 0; i < _tabButtons.Length; i++)
+        {
+            var b = _tabButtons[i];
+            if (b is null) continue;
+            // замер по исходному тексту («&&» в Text = один «&» на экране)
+            string plain = b.Text.Replace("&&", "&");
+            int w = TextRenderer.MeasureText(plain, Font, Size.Empty, TextFormatFlags.SingleLine).Width + 28;
+            if (w < 64) w = 64;
+            b.Size = new Size(w, 30);
+            b.Location = new Point(x, 5);
+            x += w + 6;
+        }
     }
 
     private void OnPageChanged()
@@ -914,8 +936,11 @@ public class MainForm : Form
 
         _grpKeys.BackColor = ThemeService.WindowBg;
         _grpKeys.ForeColor = ThemeService.Text;
-        _grpEnc.BackColor = ThemeService.WindowBg;
-        _grpEnc.ForeColor = ThemeService.Text;
+        foreach (var g in _grpEnc)
+        {
+            g.BackColor = ThemeService.WindowBg;
+            g.ForeColor = ThemeService.Text;
+        }
         _tabs.BackColor = ThemeService.WindowBg;
 
         // кнопки KEY/K: выбранная/настроенная/обычная — рисует UpdateKeyLabels
@@ -932,12 +957,7 @@ public class MainForm : Form
         UpdateLayerButtons();
 
         foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
-        {
-            c.BackColor = ThemeService.InputBg;
-            c.ForeColor = ThemeService.Text;
-        }
-        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
-            $"{DateTime.Now:HH:mm:ss.fff} after-set dev={_deviceCombo.BackColor} txt={_deviceCombo.ForeColor} cur={ThemeService.Current}\n"); } catch { }
+            ThemeService.ApplyComboTheme((ComboBox)c);
         foreach (var b in new[] { _presetSave, _presetCreate, _presetDelete })
             ThemeService.StyleFlat(b, ThemeService.KeyIdle);
 
@@ -958,8 +978,6 @@ public class MainForm : Form
         _page?.ApplyTheme();
         _mods?.ApplyTheme();
         RefreshAssignment(); // вернуть подсветку каталога после перекраски
-        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "mk-theme.log"),
-            $"{DateTime.Now:HH:mm:ss.fff} end dev={_deviceCombo.BackColor}\n"); } catch { }
     }
 
     private void ApplyLanguage()
@@ -978,10 +996,12 @@ public class MainForm : Form
             _layerButtons[i].Text = LangService.T($"Layer{i + 1}");
         for (int i = 0; i < _tabButtons.Length; i++)
             if (_tabButtons[i] is not null)
-                _tabButtons[i].Text = LangService.T(_pageTitles[i]);
+                // «&» в подписи — мнемоника WinForms: экранируем, иначе буква съедается
+                _tabButtons[i].Text = LangService.T(_pageTitles[i]).Replace("&", "&&");
+        LayoutTabs(); // ширины вкладок зависят от языка
         if (!_flashLabel.Visible) _flashLabel.Text = "";
         _grpKeys.Text = LangService.T("KEY");
-        _grpEnc.Text = LangService.T("Encoders");
+        // заголовки групп энкодеров — K1/K2/K3, не переводятся
         SetStatus(_hid.IsConnected);
         _page?.ApplyLanguage();
         _mods?.ApplyLanguage();

@@ -12,6 +12,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniKeyboard.Tests", "tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniKeyboard.Core", "src\MiniKeyboard.Core\MiniKeyboard.Core.csproj", "{7BFEC847-C2F5-4504-9656-9D851C751330}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniKeyboard.Next", "src\MiniKeyboard.Next\MiniKeyboard.Next.csproj", "{20751603-4921-4148-8545-8BDA044C674D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,10 +32,15 @@ Global
 		{7BFEC847-C2F5-4504-9656-9D851C751330}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7BFEC847-C2F5-4504-9656-9D851C751330}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7BFEC847-C2F5-4504-9656-9D851C751330}.Release|Any CPU.Build.0 = Release|Any CPU
+		{20751603-4921-4148-8545-8BDA044C674D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{20751603-4921-4148-8545-8BDA044C674D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{20751603-4921-4148-8545-8BDA044C674D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{20751603-4921-4148-8545-8BDA044C674D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{7BFEC847-C2F5-4504-9656-9D851C751330} = {BCEECFBC-0AE8-4444-9DCA-9820B21E7D7E}
 		{425397A9-6740-4D30-8F1A-D67BC883D7AB} = {BCEECFBC-0AE8-4444-9DCA-9820B21E7D7E}
 		{C0A66E16-AD53-4AE2-A7DD-287DD93D52CF} = {F42DC351-040A-42AE-BC0B-8505200D61D7}
+		{20751603-4921-4148-8545-8BDA044C674D} = {BCEECFBC-0AE8-4444-9DCA-9820B21E7D7E}
 	EndGlobalSection
 EndGlobal

@@ -141,4 +141,52 @@ public static class ThemeService
         b.FlatAppearance.MouseOverBackColor = AccentHover;
         b.FlatAppearance.MouseDownBackColor = AccentHover;
     }
+
+    // ================= ComboBox (MK-53: тёмная тема) =================
+    // Нативный рендер WinForms-комбо игнорирует BackColor и рисует белым
+    // (диагностика: лог mk-theme.log — BackColor=InputBg, а экран белый).
+    // Решение: owner-draw — элементы/выбор/фон рисуем сами в цветах темы,
+    // кнопку-стрелку в тёмной теме переключаем на DarkMode_Explorer.
+
+    /// <summary>Настроить ComboBox под owner-draw (однократно, при построении UI).</summary>
+    public static void StyleCombo(ComboBox cb)
+    {
+        cb.DrawMode = DrawMode.OwnerDrawFixed;
+        cb.FlatStyle = FlatStyle.Flat;
+        cb.DrawItem -= ComboDrawItem; // защита от двойной подписки
+        cb.DrawItem += ComboDrawItem;
+        ApplyComboTheme(cb);
+    }
+
+    /// <summary>Обновить цвета и нативную тему комбо при смене темы.</summary>
+    public static void ApplyComboTheme(ComboBox cb)
+    {
+        cb.BackColor = InputBg;
+        cb.ForeColor = Text;
+        try
+        {
+            // тёмная тема → нативная тёмная тема элемента; светлая → сброс (null)
+            NativeMethods.SetWindowTheme(cb.Handle, Current == Kind.Dark ? "DarkMode_Explorer" : null, null);
+        }
+        catch { }
+        cb.Invalidate();
+    }
+
+    private static void ComboDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox cb) return;
+        bool selected = e.Index >= 0 && (e.State & DrawItemState.Selected) != 0;
+        var back = selected ? KeySelected : InputBg;
+        var fore = selected ? KeySelectedText : Text;
+        using (var bg = new SolidBrush(back))
+            e.Graphics.FillRectangle(bg, e.Bounds);
+        if (e.Index >= 0 && e.Index < cb.Items.Count)
+        {
+            string text = cb.Items[e.Index]?.ToString() ?? "";
+            TextRenderer.DrawText(e.Graphics, text, cb.Font,
+                new Rectangle(e.Bounds.X + 6, e.Bounds.Y, Math.Max(e.Bounds.Width - 6, 0), e.Bounds.Height),
+                fore, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+        if ((e.State & DrawItemState.Focus) != 0) ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, fore, back);
+    }
 }
