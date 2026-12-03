@@ -91,6 +91,39 @@ public sealed class TemplateEditorForm : Form
         _lstControls.BorderStyle = BorderStyle.FixedSingle;
         _lstControls.TranslateItems = true; // MK-41: «Кнопка 1» → «Button 1»
         _lstControls.ApplyTheme();
+        _lstControls.SelectedIndexChanged += (_, _) =>
+        {
+            // MK-37.1: кнопка «− Убрать» активируется при выборе элемента
+            if (_syncing) return;
+            _btnDelCtl.Enabled = _vm.HasSelection && _lstControls.SelectedItem is ControlDef;
+        };
+        // MK-37.3: двойной клик — переименовать кнопку/крутилку
+        _lstControls.MouseDoubleClick += (_, _) =>
+        {
+            if (_lstControls.SelectedItem is not ControlDef def) return;
+            using var dlg = new Form
+            {
+                Text = LangService.T("Переименовать элемент"),
+                Size = new Size(340, 140),
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = BackColor,
+                ForeColor = ForeColor,
+            };
+            var txt = new TextBox { Left = 12, Top = 12, Width = 296, Text = def.Label };
+            var ok = new Button { Text = LangService.T("ОК"), Left = 140, Top = 52, Width = 80, DialogResult = DialogResult.OK };
+            var cancel = new Button { Text = LangService.T("Отмена"), Left = 228, Top = 52, Width = 80, DialogResult = DialogResult.Cancel };
+            dlg.Controls.AddRange(new Control[] { txt, ok, cancel });
+            dlg.AcceptButton = ok;
+            dlg.CancelButton = cancel;
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+            {
+                _vm.RenameControl(def, txt.Text);
+                SyncFromVm();
+            }
+        };
 
         _btnAddBtn.Text = LangService.T("＋ Кнопка");
         _btnAddBtn.Location = new Point(240, 342);
@@ -138,6 +171,20 @@ public sealed class TemplateEditorForm : Form
     }
 
     private bool _syncing;
+
+    /// <summary>MK-37.6: предупреждение о несохранённых изменениях при закрытии.</summary>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (_vm.IsDirty &&
+            MessageBox.Show(this, LangService.T("Есть несохранённые изменения шаблона. Закрыть без сохранения?"),
+                LangService.T("Редактор шаблонов"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
+                != DialogResult.Yes)
+        {
+            e.Cancel = true;
+            return;
+        }
+        base.OnFormClosing(e);
+    }
 
     /// <summary>Синхронизация UI из VM (после любой операции).</summary>
     private void SyncFromVm()

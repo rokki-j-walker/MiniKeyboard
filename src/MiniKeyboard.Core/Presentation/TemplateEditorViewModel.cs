@@ -13,6 +13,10 @@ namespace MiniKeyboard.ViewModels;
 public sealed class TemplateEditorViewModel : ObservableObject
 {
     private DeviceTemplate? _selected;
+    private bool _dirty; // MK-37.6: есть несохранённые изменения
+
+    /// <summary>Есть несохранённые изменения (предупреждение при закрытии — MK-37.6).</summary>
+    public bool IsDirty => _dirty;
 
     public TemplateEditorViewModel()
     {
@@ -39,9 +43,8 @@ public sealed class TemplateEditorViewModel : ObservableObject
     /// <summary>Элементы выбранного шаблона (для списка в UI).</summary>
     public List<ControlDef> Controls => _selected?.Controls ?? new List<ControlDef>();
 
-    /// <summary>Встроенные шаблоны недоступны для удаления.</summary>
-    public bool CanDelete => _selected is not null &&
-        BuiltinTemplates.All.All(b => !string.Equals(b.Id, _selected.Id, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Встроенные шаблоны вообще не попадают в Templates (только файловые) — удаление всегда можно (MK-37.4).</summary>
+    public bool CanDelete => _selected is not null;
 
     private string _errorMessage = "";
     public string ErrorMessage { get => _errorMessage; private set => Set(ref _errorMessage, value); }
@@ -73,6 +76,7 @@ public sealed class TemplateEditorViewModel : ObservableObject
         Templates.Add(t);
         Selected = t;
         ErrorMessage = "";
+        _dirty = true; // MK-37.6
     }
 
     public void RenameSelected(string newName)
@@ -87,6 +91,17 @@ public sealed class TemplateEditorViewModel : ObservableObject
         _selected.Name = newName.Trim();
         Raise(nameof(Controls));
         ErrorMessage = "";
+        _dirty = true; // MK-37.6
+    }
+
+    /// <summary>Переименовать кнопку/крутилку шаблона (D14 — MK-37.3).</summary>
+    public void RenameControl(ControlDef def, string newLabel)
+    {
+        if (_selected is null || string.IsNullOrWhiteSpace(newLabel)) return;
+        def.Label = newLabel.Trim();
+        Raise(nameof(Controls));
+        _dirty = true; // MK-37.6
+        ErrorMessage = Validate();
     }
 
     /// <summary>Добавить кнопку: слот = первый свободный (включая шаблон).</summary>
@@ -126,13 +141,14 @@ public sealed class TemplateEditorViewModel : ObservableObject
         if (_selected is null) return;
         _selected.Controls.Remove(def);
         AfterControlsChanged();
+        _dirty = true; // MK-37.6
     }
 
     private void AfterControlsChanged()
     {
         Raise(nameof(Controls));
         ErrorMessage = Validate();
-        _selected?.Controls.ToList(); // список обновится в UI через Raise(Controls)
+        _dirty = true; // MK-37.6
     }
 
     /// <summary>Валидация: дубли слотов, пустые слоты, пропуски диапазона (MK-15).</summary>
@@ -174,10 +190,13 @@ public sealed class TemplateEditorViewModel : ObservableObject
             ErrorMessage = "В шаблоне нет элементов — добавьте кнопку или крутилку";
             return false;
         }
-        Storage.SaveTemplate(_selected);
+        var saved = _selected;
+        Storage.SaveTemplate(saved);
         ErrorMessage = "";
+        _dirty = false; // MK-37.6
         Reload();
-        Selected = Templates.FirstOrDefault(t => t.Id == _selected?.Id) ?? Templates.LastOrDefault();
+        // MK-37.2: Reload() обнуляет _selected — восстанавливаем выбор по Id ДО пересборки
+        Selected = Templates.FirstOrDefault(t => t.Id == saved.Id) ?? saved;
         return true;
     }
 
@@ -186,6 +205,7 @@ public sealed class TemplateEditorViewModel : ObservableObject
         if (_selected is null || !CanDelete) return;
         Storage.DeleteTemplate(_selected.Id);
         ErrorMessage = "";
+        _dirty = false; // MK-37.6
         Reload();
     }
 

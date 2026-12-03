@@ -397,6 +397,12 @@ public sealed class MainViewModel : ObservableObject
         _templates.AddRange(_storage.LoadTemplates());
         _newTemplates = null;
         Raise(nameof(NewTemplates));
+        // MK-37.5: текущее поле/палитра могли ссылаться на изменённые ControlDef
+        if (_current is not null)
+        {
+            RebuildField();
+            UpdateVisuals();
+        }
         RecalcPassport(); // MK-21: имена шаблонов могли измениться
     }
 

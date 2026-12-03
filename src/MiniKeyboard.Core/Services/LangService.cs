@@ -445,6 +445,10 @@ public static class LangService
         ["Введите имя шаблона"] = "Enter a template name",
         ["Конфликт слота {0}: «{1}» и «{2}»"] = "Slot {0} conflict: “{1}” and “{2}”",
         ["Удалить шаблон «{0}»?"] = "Delete template “{0}”?",
+        ["Есть несохранённые изменения шаблона. Закрыть без сохранения?"]
+            = "The template has unsaved changes. Close without saving?",
+        ["Переименовать элемент"] = "Rename control",
+        ["ОК"] = "OK",
         ["LED-режимы отправляются на устройство сразу — не привязываются к кнопке."]
             = "LED modes are sent to the device immediately — not bound to a button.",
         ["Заливка…"] = "Flashing…",
