@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using MiniKeyboard.Services;
 using MiniKeyboard.ViewModels;
 
 namespace MiniKeyboard.WinForms.Ui;
@@ -117,7 +118,10 @@ public sealed class PalettePanel : Panel
             var font = new Font(Font.FontFamily, 9f);
             try
             {
-                TextRenderer.DrawText(g, item.Display, font, textRect, Blend(text, BackColor, alpha),
+                // MK-41: префикс — символ, переводится только Label
+                string disp = (item.Def.Kind == Models.ControlKind.Encoder ? "◎ " : "▪ ")
+                    + LangService.T(item.Def.Label);
+                TextRenderer.DrawText(g, disp, font, textRect, Blend(text, BackColor, alpha),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                     TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
             }
@@ -149,7 +153,11 @@ public sealed class PalettePanel : Panel
             {
                 _dragPending = false;
                 if (idx >= 0 && !_items[idx].InField)
-                    FieldCanvas.DragWithGhost(this, _items[idx], DragDropEffects.Copy, _items[idx].Display);
+                {
+                    string disp = (_items[idx].Def.Kind == Models.ControlKind.Encoder ? "◎ " : "▪ ")
+                        + LangService.T(_items[idx].Def.Label); // MK-41
+                    FieldCanvas.DragWithGhost(this, _items[idx], DragDropEffects.Copy, disp);
+                }
             }
         }
     }

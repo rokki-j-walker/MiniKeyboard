@@ -67,6 +67,7 @@ public sealed class ActionDef
         return m;
     }
 
+    /// <summary>Отображаемое имя действия; переводится через LangService (MK-41).</summary>
     public string Display()
     {
         switch (Type)
@@ -85,9 +86,9 @@ public sealed class ActionDef
                 return mods.Count > 0 ? string.Join("+", mods) + "+" + Key : Key;
             }
             case ActionType.Media:
-                return Protocol.Catalog.MediaLabel(Media);
+                return Services.LangService.T(Protocol.Catalog.MediaLabel(Media));
             case ActionType.Mouse:
-                return Protocol.Catalog.MouseLabel(Mouse);
+                return Services.LangService.T(Protocol.Catalog.MouseLabel(Mouse));
             default:
                 return "—";
         }

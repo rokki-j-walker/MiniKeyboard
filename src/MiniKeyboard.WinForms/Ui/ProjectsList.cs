@@ -64,7 +64,7 @@ public sealed class ProjectsList : ListBox
         var capFont = new Font(Font.FontFamily, 9f);
         try
         {
-            TextRenderer.DrawText(g, item.TemplateName, capFont, tplRect,
+            TextRenderer.DrawText(g, MiniKeyboard.Services.LangService.T(item.TemplateName), capFont, tplRect,
                 t?.Get("B.TextSecondary") ?? Color.FromArgb(143, 163, 191),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }

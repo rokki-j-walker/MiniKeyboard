@@ -8,6 +8,9 @@ public sealed class ThemedListBox : ListBox
 {
     private int _hover = -1;
 
+    /// <summary>Переводить текст элементов через LangService (MK-41: шаблоны, состав).</summary>
+    public bool TranslateItems { get; set; }
+
     public ThemedListBox()
     {
         DrawMode = DrawMode.OwnerDrawFixed;
@@ -47,6 +50,7 @@ public sealed class ThemedListBox : ListBox
             g.FillRectangle(b, e.Bounds);
 
         string text = GetItemText(Items[e.Index]) ?? ""; // учитывает DisplayMember
+        if (TranslateItems) text = MiniKeyboard.Services.LangService.T(text); // MK-41
         TextRenderer.DrawText(g, text, Font, e.Bounds,
             t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter |

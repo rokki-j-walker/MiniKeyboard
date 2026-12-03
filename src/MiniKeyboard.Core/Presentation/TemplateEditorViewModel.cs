@@ -146,7 +146,8 @@ public sealed class TemplateEditorViewModel : ObservableObject
             {
                 if (s is null) continue;
                 if (seen.TryGetValue(s.Value, out var owner))
-                    return $"Конфликт слота {s.Value}: «{owner}» и «{c.Label}»";
+                    return string.Format(Services.LangService.T("Конфликт слота {0}: «{1}» и «{2}»"),
+                        s.Value, owner, c.Label); // MK-41
                 seen[s.Value] = c.Label;
             }
         }

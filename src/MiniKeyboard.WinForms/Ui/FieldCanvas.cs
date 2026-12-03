@@ -56,10 +56,10 @@ public sealed class FieldCanvas : Panel
         var menu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
 
         // MK-13: буфер обмена поля
-        var miCut = new ToolStripMenuItem("Вырезать");    miCut.ShortcutKeyDisplayString = "Ctrl+X";
-        var miCopy = new ToolStripMenuItem("Копировать"); miCopy.ShortcutKeyDisplayString = "Ctrl+C";
-        var miPaste = new ToolStripMenuItem("Вставить");  miPaste.ShortcutKeyDisplayString = "Ctrl+V";
-        var miDelete = new ToolStripMenuItem("Удалить");  miDelete.ShortcutKeyDisplayString = "Del";
+        var miCut = new ToolStripMenuItem(LangService.T("Вырезать"));    miCut.ShortcutKeyDisplayString = "Ctrl+X";
+        var miCopy = new ToolStripMenuItem(LangService.T("Копировать")); miCopy.ShortcutKeyDisplayString = "Ctrl+C";
+        var miPaste = new ToolStripMenuItem(LangService.T("Вставить"));  miPaste.ShortcutKeyDisplayString = "Ctrl+V";
+        var miDelete = new ToolStripMenuItem(LangService.T("Удалить"));  miDelete.ShortcutKeyDisplayString = "Del";
         miCut.Click += (_, _) => ExecuteVm(_vm.CutCommand);
         miCopy.Click += (_, _) => ExecuteVm(_vm.CopyCommand);
         miPaste.Click += (_, _) => ExecuteVm(_vm.PasteCommand);
@@ -84,7 +84,7 @@ public sealed class FieldCanvas : Panel
 
         // размер сетки (MK-29) — отдельный раздел
         menu.Items.Add(new ToolStripSeparator());
-        var sizeHeader = new ToolStripMenuItem("Размер сетки") { Enabled = false };
+        var sizeHeader = new ToolStripMenuItem(LangService.T("Размер сетки")) { Enabled = false };
         menu.Items.Add(sizeHeader);
         foreach (var preset in MainViewModel.GridPresets)
         {
@@ -214,10 +214,10 @@ public sealed class FieldCanvas : Panel
             }
         }
 
-        // пустая подсказка
+        // пустая подсказка (MK-41: через T)
         if (_vm.Field.Count == 0)
         {
-            var hint = "Пусто. Перетащите элементы из палитры слева (или дважды щёлкните)";
+            var hint = LangService.T("Пусто. Перетащите элементы из палитры слева (или дважды щёлкните)");
             var font = new Font(Font.FontFamily, 9f);
             try
             {
@@ -285,9 +285,10 @@ public sealed class FieldCanvas : Panel
         int innerW = r.Width - 16;
         if (innerW < 20) return; // ячейка мельче — контент не рисуем
 
-        // имя
+        // имя (MK-41: префикс — символ, переводится только Label)
+        string name = (item.IsEncoder ? "◎ " : "") + LangService.T(item.Model.Label);
         var nameRect = new Rectangle(x, y, Math.Max(0, innerW - 26), 16);
-        TextRenderer.DrawText(g, LangService.T(item.Display), Font, nameRect, text,
+        TextRenderer.DrawText(g, name, Font, nameRect, text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         y += 17;
 
@@ -337,7 +338,7 @@ public sealed class FieldCanvas : Panel
                 if (actW >= 12)
                 {
                     var actRect = new Rectangle(actX, row.Y, actW, row.Height);
-                    TextRenderer.DrawText(g, trg.ActionText, trigFont, actRect,
+                    TextRenderer.DrawText(g, LangService.T(trg.ActionText), trigFont, actRect,
                         trg.IsConfigured ? text : text2,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
                 }
@@ -499,10 +500,10 @@ public sealed class FieldCanvas : Panel
         var item = _vm.Field[idx];
         var lines = new List<string>
         {
-            $"{LangService.T(item.Display)} · {LangService.T(item.SlotsText)}",
+            $"{(item.IsEncoder ? "◎ " : "") + LangService.T(item.Model.Label)} · {LangService.T(item.SlotsText)}",
         };
         foreach (var trg in item.Triggers)
-            lines.Add($"{LangService.T(trg.Title)} → {trg.ActionText}");
+            lines.Add($"{LangService.T(trg.Title)} → {LangService.T(trg.ActionText)}");
         _tip.SetToolTip(this, string.Join(Environment.NewLine, lines));
     }
 

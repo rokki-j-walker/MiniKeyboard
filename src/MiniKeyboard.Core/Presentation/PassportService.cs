@@ -59,6 +59,7 @@ public static class PassportService
         if (string.IsNullOrWhiteSpace(serial)) return vidPid;
         bool match = !string.IsNullOrWhiteSpace(selectedSerial) &&
             string.Equals(selectedSerial, serial, StringComparison.OrdinalIgnoreCase);
-        return match ? $"{vidPid} · {serial}" : $"{vidPid} · {serial} ⚠ другое устройство";
+        string tail = match ? serial : serial + " " + LangService.T("⚠ другое устройство"); // MK-41
+        return $"{vidPid} · {tail}";
     }
 }

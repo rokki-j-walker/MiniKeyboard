@@ -851,7 +851,9 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Наблюдатель (сверка «что залито») ----------
 
-    public string ObservedLine => _observedLine;
+    public string ObservedLine => _lastObsLabel is null && _observedLine == "Ожидание действий с устройства…"
+        ? LangService.T("Ожидание действий с устройства…") // MK-41
+        : _observedLine;
 
     public string ObservedVerdict
     {
@@ -859,7 +861,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (_lastObsLabel is null) return "";
             var sel = _selectedField?.Model.GetAssignment(_currentLayer, _selectedTrigger?.TriggerId ?? Triggers.Press);
-            if (sel is null || sel.Type == ActionType.None) return "— в проекте не назначено";
+            if (sel is null || sel.Type == ActionType.None) return LangService.T("— в проекте не назначено");
 
             bool match = sel.Type switch
             {
@@ -871,7 +873,9 @@ public sealed class MainViewModel : ObservableObject
                                     || sel.Mouse.Replace("-", "").Contains(_lastObsCode?.Replace("-", "") ?? "!", StringComparison.OrdinalIgnoreCase),
                 _ => false,
             };
-            return match ? "✓ совпадает с назначением" : $"✗ в проекте: {sel.Display()}";
+            // MK-41: шаблон-перевод + отдельное действие
+            return match ? LangService.T("✓ совпадает с назначением")
+                : string.Format(LangService.T("✗ в проекте: {0}"), sel.Display());
         }
     }
 
@@ -880,8 +884,10 @@ public sealed class MainViewModel : ObservableObject
         _lastObsCat = cat;
         _lastObsCode = code;
         _lastObsLabel = label;
+        // MK-41: формат через шаблон-перевод (иначе интерполяция не переводится)
         string catRu = cat switch { "media" => "Медиа", "key" => "Клавиша", "mouse" => "Мышь", _ => cat };
-        _observedLine = $"{catRu}: {label} ({code})";
+        _observedLine = string.Format(LangService.T("{0}: {1} ({2})"),
+            LangService.T(catRu), label, code);
         _storage.Log($"Наблюдение: {catRu} {label} ({code})");
         Raise(nameof(ObservedLine));
         Raise(nameof(ObservedVerdict));
@@ -1372,7 +1378,7 @@ public sealed class MainViewModel : ObservableObject
                 _flashDone = d;
                 _flashTotal = t;
                 Raise(nameof(OverlayFlashText));
-                StatusLine = $"Заливка… {d}/{t}";
+                StatusLine = string.Format(LangService.T("Заливка… {0}/{1}"), d, t); // MK-41
             }), ct), ct);
 
             foreach (var line in outcome.Lines) _storage.Log(line);
@@ -1551,7 +1557,8 @@ public sealed class MainViewModel : ObservableObject
     public string OverlayDeleteText => LangService.T($"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.");
     public string OverlayCloseText => LangService.T($"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.");
     public string OverlayFlashText => _isFlashing
-        ? $"Заливка… {_flashDone}/{_flashTotal}\n\n" + string.Join(Environment.NewLine, _flashPlan)
+        ? string.Format(LangService.T("Заливка… {0}/{1}"), _flashDone, _flashTotal) + "\n\n" // MK-41
+          + string.Join(Environment.NewLine, _flashPlan)
         : string.Join(Environment.NewLine, _flashPlan);
 
     public string NewProjectName
@@ -1874,7 +1881,8 @@ public sealed class MainViewModel : ObservableObject
         {
             if (_selectedField is null || _selectedTrigger is null)
                 return LangService.T("Выберите кнопку в поле слева");
-            return LangService.T($"{_selectedField.Model.Label} · {_selectedTrigger.Title} · слой {_currentLayer}");
+            // MK-41: собираем из переведённых частей (интерполяция до T не переводится)
+            return $"{LangService.T(_selectedField.Model.Label)} · {LangService.T(_selectedTrigger.Title)} · {LangService.T($"слой {_currentLayer}")}";
         }
     }
 

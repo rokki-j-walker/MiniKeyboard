@@ -21,10 +21,11 @@ public sealed class CatalogPanel : Panel
         public string? Title;           // заголовок группы или заметка (отдельная строка)
         public int Y;
         public int H;
+        public bool IsNote;             // заметка (мелкий шрифт) — не зависит от языка (MK-41)
     }
 
     private int _hoverIndex = -1;       // индекс кнопки под курсором (-1 = нет)
-    private readonly List<(Rectangle Rect, string Value, bool Enabled)> _buttons = new();
+    private readonly List<(Rectangle Rect, string Value, string Display, bool Enabled)> _buttons = new();
     private readonly ToolTip _tip = new(); // MK-13: полное название кнопки
     private string _tipText = "";
 
@@ -95,20 +96,22 @@ public sealed class CatalogPanel : Panel
         else if (_vm.MediaVisible)
         {
             AddGroupTitle(LangService.T("Медиа"), ref y, capH);
-            AddButtonRow(_vm.MediaOrder, ref y, w, media: true);
+            AddButtonRow(_vm.MediaOrder, ref y, w,
+                display: v => LangService.T(Catalog.MediaLabel(v))); // MK-41: id → подпись → перевод
         }
         else if (_vm.MouseVisible)
         {
             AddGroupTitle(LangService.T("Мышь"), ref y, capH);
-            AddButtonRow(_vm.MouseOrder, ref y, w, media: true);
+            AddButtonRow(_vm.MouseOrder, ref y, w,
+                display: v => LangService.T(Catalog.MouseLabel(v))); // MK-41
         }
         else if (_vm.LedVisible)
         {
             AddGroupTitle("LED (глобально, адрес 176)", ref y, capH);
             AddButtonRow(new[] { "LED_Mode0", "LED_Mode1", "LED_Mode2" }, ref y, w, media: true);
             y += 6;
-            var note = "LED-режимы отправляются на устройство сразу — не привязываются к кнопке.";
-            _rows.Add(new Row { Title = note, Y = y, H = capH + 6 });
+            var note = LangService.T("LED-режимы отправляются на устройство сразу — не привязываются к кнопке.");
+            _rows.Add(new Row { Title = note, Y = y, H = capH + 6, IsNote = true });
             y += capH + 10;
         }
 
@@ -121,7 +124,8 @@ public sealed class CatalogPanel : Panel
         y += h;
     }
 
-    private void AddButtonRow(string[] items, ref int y, int width, bool modRow = false, bool media = false)
+    private void AddButtonRow(string[] items, ref int y, int width, bool modRow = false, bool media = false,
+        Func<string, string>? display = null)
     {
         const int btnH = 30;
         const int gap = 4;
@@ -131,7 +135,8 @@ public sealed class CatalogPanel : Panel
         {
             foreach (var item in items)
             {
-                var sz = TextRenderer.MeasureText(item, font, Size.Empty,
+                string text = display?.Invoke(item) ?? item; // MK-41: id → подпись
+                var sz = TextRenderer.MeasureText(text, font, Size.Empty,
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
                 int bw = Math.Max(38, sz.Width + 16);
 
@@ -140,7 +145,7 @@ public sealed class CatalogPanel : Panel
                     y += btnH + gap;
                     x = 0;
                 }
-                _buttons.Add((new Rectangle(x, y, bw, btnH), item, true));
+                _buttons.Add((new Rectangle(x, y, bw, btnH), item, text, true));
                 x += bw + gap;
             }
         }
@@ -186,7 +191,7 @@ public sealed class CatalogPanel : Panel
             {
                 if (row.Title is null) continue;
                 var rect = new Rectangle(ox, row.Y + oy, ClientSize.Width, row.H);
-                bool isNote = row.Title.StartsWith("LED-режимы");
+                bool isNote = row.IsNote; // MK-41: флаг, а не префикс строки
                 TextRenderer.DrawText(g, row.Title, isNote ? noteFont : titleFont, rect,
                     isNote ? text2 : section,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
@@ -201,10 +206,10 @@ public sealed class CatalogPanel : Panel
         {
             for (int i = 0; i < _buttons.Count; i++)
             {
-                var (rect0, value, _) = _buttons[i];
+                var (rect0, _, display, _) = _buttons[i];
                 var rect = new Rectangle(rect0.X + ox, rect0.Y + oy, rect0.Width, rect0.Height);
                 bool hover = i == _hoverIndex && canAssign;
-                bool modActive = IsModifier(value);
+                bool modActive = IsModifier(_buttons[i].Value);
 
                 Color bg = modActive ? primary : hover ? selection : surfaceAlt;
                 Color border = modActive ? primary : outline;
@@ -214,7 +219,7 @@ public sealed class CatalogPanel : Panel
                 using (var b = new SolidBrush(bg)) g.FillPath(b, path);
                 using (var p = new Pen(border)) g.DrawPath(p, path);
 
-                TextRenderer.DrawText(g, value, btnFont, rect, fg,
+                TextRenderer.DrawText(g, display, btnFont, rect, fg,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
@@ -249,8 +254,8 @@ public sealed class CatalogPanel : Panel
             Cursor = idx >= 0 && _vm.AssignKeyCommand.CanExecute(null) ? Cursors.Hand : Cursors.Default;
             Invalidate();
 
-            // MK-13: тултип с полным названием действия
-            string tip = idx >= 0 ? _buttons[idx].Value : "";
+            // MK-13/MK-41: тултип с полным названием действия (переведённое)
+            string tip = idx >= 0 ? _buttons[idx].Display : "";
             if (tip != _tipText)
             {
                 _tipText = tip;

@@ -52,7 +52,8 @@ public sealed class FlashService : IFlashService
                     if (slot is null)
                     {
                         ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
-                            $"⚠ L{layer} · {ctrl.Label} · {Triggers.Title(trigger)}: слот неизвестен — пропущен"));
+                            string.Format(LangService.T("⚠ L{0} · {1} · {2}: слот неизвестен — пропущен"),
+                                layer, ctrl.Label, Triggers.Title(trigger)))); // MK-41
                         continue;
                     }
 
@@ -60,7 +61,7 @@ public sealed class FlashService : IFlashService
                     if (packets is null)
                     {
                         ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
-                            $"⚠ L{layer} · {ctrl.Label}: {error}"));
+                            string.Format(LangService.T("⚠ L{0} · {1}: {2}"), layer, ctrl.Label, error ?? ""))); // MK-41
                         continue;
                     }
 
@@ -71,11 +72,15 @@ public sealed class FlashService : IFlashService
         return ops;
     }
 
-    /// <summary>Строка действия: план добавляет число отчётов, лог — галочку.</summary>
+    /// <summary>Строка действия: план добавляет число отчётов, лог — галочку (MK-41: шаблон-перевод).</summary>
     private static string LineOf(FlashOp op, bool forPlan)
     {
-        string core = $"L{op.Layer} · {op.Label} · {op.Trigger} → {op.Action.Display()}";
-        return forPlan ? $"{core}  [{ReportsOf(op)} отч.]" : $"✓ {core}";
+        string core = string.Format(LangService.T("L{0} · {1} · {2} → {3}"),
+            op.Layer, op.Label, op.Trigger, op.Action.Display());
+        return forPlan
+            ? string.Format(LangService.T("L{0} · {1} · {2} → {3}  [{4} отч.]"),
+                op.Layer, op.Label, op.Trigger, op.Action.Display(), ReportsOf(op))
+            : "✓ " + core;
     }
 
     /// <summary>
@@ -190,7 +195,7 @@ public sealed class FlashService : IFlashService
             {
                 if (!KeyCodes.Map.TryGetValue(a.Key, out int code))
                 {
-                    error = $"неизвестная клавиша «{a.Key}»";
+                    error = string.Format(LangService.T("неизвестная клавиша «{0}»"), a.Key); // MK-41
                     return null;
                 }
                 var pairs = new List<(byte, byte)> { (a.ModifierByte(), (byte)code) };
@@ -200,7 +205,7 @@ public sealed class FlashService : IFlashService
             {
                 if (!Catalog.MediaCodes.TryGetValue(a.Media, out byte code))
                 {
-                    error = $"неизвестное медиа-действие «{a.Media}»";
+                    error = string.Format(LangService.T("неизвестное медиа-действие «{0}»"), a.Media); // MK-41
                     return null;
                 }
                 return new List<byte[]> { Pkt.Media(slot, layer, code) };
@@ -211,7 +216,7 @@ public sealed class FlashService : IFlashService
                 return new List<byte[]> { Pkt.Mouse(slot, layer, buttons, 0, 0, wheel, wheelMod) };
             }
             default:
-                error = "действие не задано";
+                error = LangService.T("действие не задано"); // MK-41
                 return null;
         }
     }

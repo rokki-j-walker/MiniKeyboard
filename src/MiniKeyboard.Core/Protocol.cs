@@ -175,12 +175,13 @@ public static class Catalog
 
     public static string MediaLabel(string id) => id switch
     {
-        "PlayPause" => "Play/Pause",
-        "Prev" => "Prev Song",
-        "Next" => "Next Song",
-        "Mute" => "Mute",
-        "VolUp" => "Volume+",
-        "VolDown" => "Volume−",
+        // MK-41: источник — русский (как весь код); EN-перевод — в BuiltinEn
+        "PlayPause" => "Воспроизведение/Пауза",
+        "Prev" => "Предыдущий трек",
+        "Next" => "Следующий трек",
+        "Mute" => "Звук выкл.",
+        "VolUp" => "Громкость+",
+        "VolDown" => "Громкость−",
         _ => id,
     };
 
@@ -192,17 +193,18 @@ public static class Catalog
 
     public static string MouseLabel(string id) => id switch
     {
-        "Left" => "Mouse Left",
-        "Right" => "Mouse Right",
-        "Centre" => "Mouse Centre",
-        "WheelUp" => "Mouse wheel Up",
-        "WheelDown" => "Mouse wheel Down",
-        "CtrlWheelUp" => "Ctrl + Mouse wheel Up",
-        "CtrlWheelDown" => "Ctrl + Mouse wheel Down",
-        "ShiftWheelUp" => "Shift + Mouse wheel Up",
-        "ShiftWheelDown" => "Shift + Mouse wheel Down",
-        "AltWheelUp" => "Alt + Mouse wheel Up",
-        "AltWheelDown" => "Alt + Mouse wheel Down",
+        // MK-41: источник — русский; EN-перевод — в BuiltinEn
+        "Left" => "Мышь: левая",
+        "Right" => "Мышь: правая",
+        "Centre" => "Мышь: средняя",
+        "WheelUp" => "Колесо мыши вверх",
+        "WheelDown" => "Колесо мыши вниз",
+        "CtrlWheelUp" => "Ctrl + колесо мыши вверх",
+        "CtrlWheelDown" => "Ctrl + колесо мыши вниз",
+        "ShiftWheelUp" => "Shift + колесо мыши вверх",
+        "ShiftWheelDown" => "Shift + колесо мыши вниз",
+        "AltWheelUp" => "Alt + колесо мыши вверх",
+        "AltWheelDown" => "Alt + колесо мыши вниз",
         _ => id,
     };
 

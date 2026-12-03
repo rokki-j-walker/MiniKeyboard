@@ -231,7 +231,7 @@ public partial class MainForm : Form
 
         _btnRefresh = new FlatButton { Style = FlatButton.Variant.Default, Width = 32, Height = 32, Text = "↻", CornerRadius = 6 };
         Bind(_btnRefresh, _vm.RefreshDevicesCommand);
-        _tip.SetToolTip(_btnRefresh, "Пересканировать устройства");
+        TT(_btnRefresh, "Пересканировать устройства");
 
         _statusDot = new Panel { Size = new Size(8, 8) };
         _statusDot.Paint += (_, e) =>
@@ -252,7 +252,7 @@ public partial class MainForm : Form
             BackColor = Color.Transparent,
             Font = Font,
         };
-        _tip.SetToolTip(_deviceCombo, "Устройство (полное имя — в списке)"); // MK-10
+        TT(_deviceCombo, "Устройство (полное имя — в списке)"); // MK-10
 
         // язык — выпадающий список (в будущем можно добавить больше языков в langs/*.json)
         _langCombo = new ComboBox
@@ -288,23 +288,23 @@ public partial class MainForm : Form
             if (_syncing) return;
             if (_langCombo.SelectedItem is LangService.LangInfo li) LangService.Select(li.Code);
         };
-        _tip.SetToolTip(_langCombo, "Язык интерфейса (файлы в %APPDATA%\\MiniKeyboard\\langs)");
+        TT(_langCombo, "Язык интерфейса (файлы в %APPDATA%\\MiniKeyboard\\langs)");
 
         _btnTheme = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 32, Text = "◐", Font = new Font("Segoe UI", 10f) };
         Bind(_btnTheme, _vm.ThemeCommand);
-        _tip.SetToolTip(_btnTheme, "Тёмная / светлая тема");
+        TT(_btnTheme, "Тёмная / светлая тема");
 
         _btnMin = new FlatButton { Style = FlatButton.Variant.TitleBar, Width = 46, Height = HeaderH, Text = "─" };
         _btnMin.Click += (_, _) => WindowState = FormWindowState.Minimized;
-        _tip.SetToolTip(_btnMin, "Свернуть");
+        TT(_btnMin, "Свернуть");
 
         _btnMax = new FlatButton { Style = FlatButton.Variant.TitleBar, Width = 46, Height = HeaderH, Text = "□" };
         _btnMax.Click += (_, _) => ToggleMaximize();
-        _tip.SetToolTip(_btnMax, "Развернуть / восстановить");
+        TT(_btnMax, "Развернуть / восстановить");
 
         _btnClose = new FlatButton { Style = FlatButton.Variant.TitleBarClose, Width = 46, Height = HeaderH, Text = "✕" };
         _btnClose.Click += (_, _) => Close();
-        _tip.SetToolTip(_btnClose, "Закрыть");
+        TT(_btnClose, "Закрыть");
 
         _header.Controls.AddRange(new Control[]
         {
@@ -339,10 +339,10 @@ public partial class MainForm : Form
         {
             if (_vm.AddProjectCommand.CanExecute(null)) _vm.AddProjectCommand.Execute(null);
         };
-        _tip.SetToolTip(_btnAddProj, "Новый проект");
+        TT(_btnAddProj, "Новый проект");
         _btnDelProj = new FlatButton { Style = FlatButton.Variant.Ghost, Width = 34, Height = 34, Text = "−" };
         Bind(_btnDelProj, _vm.DeleteProjectCommand);
-        _tip.SetToolTip(_btnDelProj, "Удалить выбранный проект");
+        TT(_btnDelProj, "Удалить выбранный проект");
 
         _projectsList = new ProjectsList();
         _projectsList.AccessibleName = "Список проектов"; // MK-14: UIA-имя
@@ -388,9 +388,9 @@ public partial class MainForm : Form
 
         // MK-16: привязка проекта к устройству — контекстное меню по строке «Привязка»
         var bindMenu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
-        var miBind = new ToolStripMenuItem("Привязать к выбранному устройству");
+        var miBind = new ToolStripMenuItem(LangService.T("Привязать к выбранному устройству"));
         miBind.Click += (_, _) => _vm.BindToSelectedDevice();
-        var miUnbind = new ToolStripMenuItem("Снять привязку по серийнику");
+        var miUnbind = new ToolStripMenuItem(LangService.T("Снять привязку по серийнику"));
         miUnbind.Click += (_, _) => _vm.UnbindDevice();
         bindMenu.Items.Add(miBind);
         bindMenu.Items.Add(miUnbind);
@@ -401,7 +401,7 @@ public partial class MainForm : Form
         };
         _ppValues[3].ContextMenuStrip = bindMenu;
         _ppValues[3].Cursor = Cursors.Hand;
-        _tip.SetToolTip(_ppValues[3], "Привязка проекта к устройству — правый клик");
+        TT(_ppValues[3], "Привязка проекта к устройству — правый клик");
 
         // ---- ДОСТУПНЫЕ КНОВКИ (бывш. ПАЛИТРА) ----
         _lblPalette = MakeSectionLabel("ДОСТУПНЫЕ КНОВКИ");
@@ -512,7 +512,7 @@ public partial class MainForm : Form
         _btnClearLayer = new FlatButton { Style = FlatButton.Variant.Ghost, Height = 28, Width = 130, Font = Font };
         T(_btnClearLayer, "✕ Очистить слой");
         Bind(_btnClearLayer, _vm.ClearLayerCommand);
-        _tip.SetToolTip(_btnClearLayer, "Удалить все назначения текущего слоя");
+        TT(_btnClearLayer, "Удалить все назначения текущего слоя");
 
         _dirtyBadge = new Label
         {
@@ -529,7 +529,7 @@ public partial class MainForm : Form
         _lblGrid = MakeSectionLabel("Масштаб:");
         _lblGrid.Font = Font;
         _gridSlider = new FlatSlider { Width = 240 };
-        _tip.SetToolTip(_gridSlider, "Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю");
+        TT(_gridSlider, "Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю");
         _gridSlider.ValueChanged += () =>
         {
             // MK-29: ползунок = масштаб отображения (проект не меняется)
@@ -803,19 +803,19 @@ public partial class MainForm : Form
 
         // кнопки слева (порядок как в WPF): заливка, отмена/повтор, экспорт/импорт, сброс, история
         var btnSave = MakeFooterBtn("💾 Сохранить и залить", FlatButton.Variant.Primary, 205, _vm.SaveAndFlashCommand);
-        _tip.SetToolTip(btnSave, "Сохранить проект и отправить раскладку на устройство (сначала покажет план заливки)");
+        TT(btnSave, "Сохранить проект и отправить раскладку на устройство (сначала покажет план заливки)");
         var btnUndo = MakeFooterBtn("↶ Отмена", FlatButton.Variant.Default, 90, _vm.UndoCommand);
-        _tip.SetToolTip(btnUndo, "Ctrl+Z — отменить последнее действие");
+        TT(btnUndo, "Ctrl+Z — отменить последнее действие");
         var btnRedo = MakeFooterBtn("↷ Повтор", FlatButton.Variant.Default, 90, _vm.RedoCommand);
-        _tip.SetToolTip(btnRedo, "Ctrl+Y / Ctrl+Shift+Z — вернуть");
+        TT(btnRedo, "Ctrl+Y / Ctrl+Shift+Z — вернуть");
         var btnExport = MakeFooterBtn("⬆ Экспорт", FlatButton.Variant.Ghost, 96, _vm.ExportProjectCommand);
-        _tip.SetToolTip(btnExport, "Сохранить копию проекта в файл");
+        TT(btnExport, "Сохранить копию проекта в файл");
         var btnImport = MakeFooterBtn("⬇ Импорт", FlatButton.Variant.Ghost, 90, _vm.ImportProjectCommand);
-        _tip.SetToolTip(btnImport, "Загрузить проект из файла");
+        TT(btnImport, "Загрузить проект из файла");
         var btnReset = MakeFooterBtn("↩", FlatButton.Variant.Ghost, 36, _vm.ResetCommand);
-        _tip.SetToolTip(btnReset, "Откат к последней сохранённой конфигурации");
+        TT(btnReset, "Откат к последней сохранённой конфигурации");
         var btnHistory = MakeFooterBtn("🕘 История", FlatButton.Variant.Ghost, 96, _vm.ShowHistoryCommand);
-        _tip.SetToolTip(btnHistory, "Снапшоты прошитых конфигураций");
+        TT(btnHistory, "Снапшоты прошитых конфигураций");
 
         _status = new Label
         {
@@ -858,13 +858,13 @@ public partial class MainForm : Form
         _txtName.TextChanged += (_, _) => { if (!_syncing) _vm.NewProjectName = _txtName.Text; };
         var lblTpl = new Label { Font = _fontCaption, AutoSize = true, ForeColor = _themeUi.Get("B.TextSecondary"), BackColor = Color.Transparent };
         T(lblTpl, "Шаблон устройства (можно без шаблона)");
-        _lstTpl = new ThemedListBox { Height = 130, Font = Font, BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name" };
+        _lstTpl = new ThemedListBox { Height = 130, Font = Font, BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name", TranslateItems = true };
         _lstTpl.ApplyTheme();
         _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
         // MK-15: редактор шаблонов устройств
         var btnTplEditor = new Button
         {
-            Text = "⚙ Редактор шаблонов",
+            Text = LangService.T("⚙ Редактор шаблонов"),
             Height = 26,
             FlatStyle = FlatStyle.Flat,
             BackColor = _themeUi.Get("B.Input"),
@@ -873,6 +873,7 @@ public partial class MainForm : Form
             Cursor = Cursors.Hand,
         };
         btnTplEditor.FlatAppearance.BorderColor = _themeUi.Get("B.Outline");
+        _btnTplEditor = btnTplEditor; // MK-41: для пересчёта при смене языка
         btnTplEditor.Click += (_, _) =>
         {
             using var dlg = new TemplateEditorForm();
@@ -1344,7 +1345,9 @@ public partial class MainForm : Form
                 break;
             case nameof(MainViewModel.SelectedActionText):
                 _assignAction.Text = _vm.SelectedActionText;
-                _assignAction.ForeColor = _vm.SelectedActionText == "Не назначено — выберите действие"
+                // MK-31.4: сравнение не с русской строкой, а через T (переводится одинаково)
+                _assignAction.ForeColor = _vm.SelectedActionText.Length == 0 ||
+                    _vm.SelectedActionText == LangService.T("Не назначено — выберите действие")
                     ? _themeUi.Get("B.TextSecondary") : _themeUi.Get("B.Text");
                 UpdateTriggerRows(); // MK-12: действия в строках могли измениться
                 break;
@@ -1515,6 +1518,11 @@ public partial class MainForm : Form
         _status.Text = _vm.StatusLine;
         _deviceText.Text = _vm.DeviceText;
         ApplyStaticTexts(); // перевести статические подписи формы
+        // MK-41: тултипы и кнопка редактора пересчитываются
+        foreach (var (ctrl, ru) in _i18nTips)
+            if (!ctrl.IsDisposed) _tip.SetToolTip(ctrl, LangService.T(ru));
+        if (_btnTplEditor is { IsDisposed: false })
+            _btnTplEditor.Text = LangService.T("⚙ Редактор шаблонов");
         UpdateOverlay();    // MK-08: тексты оверлея пересчитываются через T()
         UpdatePassport();   // MK-08: «Без шаблона» и пр.
         _dirtyBadge.Text = _vm.DirtyBadgeText;
@@ -1554,6 +1562,17 @@ public partial class MainForm : Form
     }
 
     private readonly List<(Control Ctrl, string Ru)> _i18n = new();
+
+    /// <summary>Тултипы: (контрол, русский ключ) — пересчитываются при смене языка (MK-41).</summary>
+    private readonly List<(Control Ctrl, string Ru)> _i18nTips = new();
+    private Button? _btnTplEditor; // MK-41: кнопка редактора шаблонов (пересчёт текста)
+
+    /// <summary>Задать тултип с регистрацией для перевода при смене языка (MK-41).</summary>
+    private void TT(Control ctrl, string ru)
+    {
+        _tip.SetToolTip(ctrl, LangService.T(ru));
+        _i18nTips.Add((ctrl, ru));
+    }
 
     /// <summary>Задать текст с регистрацией для перевода при смене языка.</summary>
     private void T(Control ctrl, string ru)

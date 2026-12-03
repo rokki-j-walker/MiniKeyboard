@@ -22,7 +22,7 @@ dotnet run --project src\MiniKeyboard\MiniKeyboard.csproj
 dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
 ```
 
-66 тестов: модели, протокол, план заливки, JSON-сериализация, палитра темы.
+83 passed, 0 skipped: модели, протокол, план заливки, JSON-сериализация, палитра темы, Raw Input, аллокаторы, undo, паспорт.
 
 ## Требования
 
@@ -46,6 +46,6 @@ dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
 
 ## Документация
 
-База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-02.md`.
+База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-03.md`.
 
-> **Известные ограничения:** «Сверка с устройством» — наблюдение, не readback (команды чтения нет); полный паритет вёрстки и переводов проверяется живым прогоном. Подробности и планы — в Obsidian `Планы и задачи.md`.
+> **Известные ограничения (ревизия 2026-12-03):** динамическая локализация `{0}` и часть строк не работают (MK-30/31); строки-триггеры выше ACTION (MK-32); отмена заливки может считаться успехом (MK-33); Ctrl+Z в TextBox отменяет проект (MK-34); LoadSnapshot/Undo (MK-35); нет валидации JSON (MK-36); редактор шаблонов обрезан/не работает удаление (MK-37/38); WPF fallback сломан (MK-39); палитра скрывает плитки (MK-40). «Сверка» — наблюдение, не readback. Подробности — в Obsidian `Планы и задачи.md`.
