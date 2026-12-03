@@ -1240,7 +1240,8 @@ public partial class MainForm : Form
         int bodyH = 0;
         if (_createPanel.Visible)
         {
-            _createPanel.SetBounds(pad, y, cardW - 2 * pad, 240);
+            // MK-38: высота под содержимое (5 контролов в 240 не влезали — кнопка обрезалась)
+            _createPanel.SetBounds(pad, y, cardW - 2 * pad, 270);
             int cy = 0;
             foreach (Control c in _createPanel.Controls)
             {
