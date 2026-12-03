@@ -10,6 +10,11 @@
     <!-- MK-54: экономия памяти (цель ≤25 МБ Working Set) -->
     <!-- PlatformTarget=x86 отклонён: на машине нет x86-рантайма, замер до оптимизации WS=70 МБ -->
     <InvariantGlobalization>true</InvariantGlobalization>   <!-- не грузим ICU (~5-10 МБ) -->
+    <!-- Фикс краша «1033 culture» (MK-53): WM_INPUTLANGCHANGE (смена раскладки/возврат фокуса)
+         -> InputLanguage.Culture -> new CultureInfo(LCID) -> CultureNotFoundException в invariant-режиме.
+         Официальный воркаунт dotnet/winforms#9191: разрешить predefined-культуры.
+         ICU при этом НЕ загружается (проверено замером модулей процесса). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <ConcurrentGarbageCollector>false</ConcurrentGarbageCollector>
     <TieredCompilation>false</TieredCompilation>            <!-- меньше фонового JIT-кода -->
     <ServerGarbageCollector>false</ServerGarbageCollector>
