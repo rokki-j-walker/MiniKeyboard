@@ -1142,16 +1142,17 @@ public partial class MainForm : Form
         int listTop = y;
 
         // снизу вверх: горячие клавиши → плитки палитры → подпись «ДОСТУПНЫЕ КНОВКИ»
-        int hkH = 245;
+        int hkH = 180; // MK-40: было 245 — текст влезает, освобождено место палитре
         int hkY = h - hkH;
         _hotkeys.SetBounds(0, hkY, w, hkH);
         _hkTitle.Location = new Point(10, 8);
         FitSectionLabel(_hkTitle, w - 20); // MK-09.4 (в EN HOTKEYS переносился на 2 строки)
         _hkText.SetBounds(10, 8 + _hkTitle.Height + 4, w - 20, hkH - _hkTitle.Height - 20);
 
-        const int palH = 100;
+        const int palH = 164; // MK-40: 2 ряда плиток (76+6) — mini3-enc виден целиком
         int palTop = hkY - 8 - palH;
         _palette.SetBounds(0, palTop, w, palH);
+        _palette.Invalidate(); // индикатор прокрутки пересчитывается от новой высоты
         int palLabelH = _lblPalette.Height;
         _lblPalette.Location = new Point(0, palTop - 6 - palLabelH);
         FitSectionLabel(_lblPalette, w); // MK-09.4

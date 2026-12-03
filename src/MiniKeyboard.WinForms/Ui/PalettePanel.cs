@@ -127,6 +127,19 @@ public sealed class PalettePanel : Panel
             }
             finally { font.Dispose(); }
         }
+
+        // MK-40: индикатор вертикальной прокрутки (видно, что есть скрытые плитки)
+        int maxScroll = MaxScroll;
+        if (maxScroll > 0)
+        {
+            int trackX = Width - 6;
+            using var track = new SolidBrush(Color.FromArgb(60, 128, 128, 128));
+            g.FillRectangle(track, trackX, 2, 4, Height - 4);
+            int thumbH = Math.Max(24, (int)((double)(Height - 4) * Height / ContentHeight));
+            int thumbY = 2 + (int)((double)(Height - 4 - thumbH) * _scrollY / maxScroll);
+            using var thumb = new SolidBrush(t?.Get("B.TextSecondary") ?? Color.FromArgb(143, 163, 191));
+            g.FillRectangle(thumb, trackX, thumbY, 4, thumbH);
+        }
     }
 
     private static Color Blend(Color over, Color under, float alpha)
