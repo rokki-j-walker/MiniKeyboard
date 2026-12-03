@@ -245,6 +245,8 @@ public class MainForm : Form
         if (_hid.Connect())
         {
             byte reportId = _hid.ProbeReportId();
+            _reportId = reportId;
+            _state.ReportId = reportId;
             SetStatus(true, $"{LangService.T("Connected")} (ReportID={reportId})");
         }
         else SetStatus(false, LangService.T("Not connected"));
@@ -267,59 +269,87 @@ public class MainForm : Form
         _stateLabel.ForeColor = Color.White;
     }
 
+    /// <summary>ReportID с пробы при подключении (3→0→2, как KeyBoardVersion_Check оригинала).</summary>
+    private byte _reportId = 3;
+
+    /// <summary>
+    /// Залить назначение на устройство — побайтово по Download_Click оригинала
+    /// (reference/original-t1/decompiled/HIDTester/FormMain.cs:633-749).
+    /// </summary>
     private void OnDownload()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
-        if (_state.SelectedKey == 0) return;
 
-        var data = new byte[8];
-        data[0] = _state.Buff[KeyState.IxKeyNum];
+        var pkt = new byte[8];
+        pkt[0] = _state.Buff[KeyState.IxKeyNum];
+        if (pkt[0] == 0) return;
+
         byte type = _state.Buff[KeyState.IxType];
-        byte reportId = 3; // рабочий ReportID (проба: 3→0→2)
+        byte reportId = _reportId;
 
-        if (reportId != 0)
+        if (reportId == 0)
         {
-            data[1] = (byte)((_currentLayer << 4) | (type & 15));
+            pkt[1] = (byte)(type & 15);
         }
-        else data[1] = (byte)(type & 15);
+        else
+        {
+            SendSwLayer(reportId);
+            pkt[1] = (byte)((_currentLayer << 4) | type);
+        }
 
         bool ok;
-        int t = type & 15;
-        if (t == 1)
+        switch (type & 15)
         {
-            // группа клавиш: по 2 байта на клавишу (как оригинал)
-            data[2] = _state.Buff[KeyState.IxGroup];
-            ok = true;
-            for (byte b = 0; b <= data[2]; b++)
+            case 1:
             {
-                var pkt = new byte[8];
-                pkt[0] = data[0]; pkt[1] = data[1]; pkt[2] = data[2]; pkt[3] = b;
-                int src = KeyState.IxChar + b * 2;
-                pkt[4] = _state.Buff[src];
-                pkt[5] = b == 0 ? (byte)0 : _state.Buff[src + 1];
-                ok &= _hid.Write(reportId, pkt);
+                // группа клавиш: по одному пакету на клавишу, карта байтов —
+                // точно switch(b) оригинала (case0: Buff[4],0; case1: Buff[4],Buff[5]; …)
+                pkt[2] = _state.Buff[KeyState.IxGroup];
+                ok = true;
+                for (byte b = 0; b <= pkt[2]; b++)
+                {
+                    pkt[3] = b;
+                    switch (b)
+                    {
+                        case 0: pkt[4] = _state.Buff[4]; pkt[5] = 0; break;
+                        case 1: pkt[4] = _state.Buff[4]; pkt[5] = _state.Buff[5]; break;
+                        case 2: pkt[4] = _state.Buff[6]; pkt[5] = _state.Buff[7]; break;
+                        case 3: pkt[4] = _state.Buff[8]; pkt[5] = _state.Buff[9]; break;
+                        case 4: pkt[4] = _state.Buff[10]; pkt[5] = _state.Buff[11]; break;
+                        case 5: pkt[4] = _state.Buff[12]; pkt[5] = _state.Buff[13]; break;
+                    }
+                    ok &= _hid.Write(reportId, pkt);
+                }
+                ok &= WriteFlash(reportId);
+                break;
             }
-            ok &= WriteFlash(reportId);
+            case 2: // медиа: array[2]=Buff[5], array[3]=Buff[6]
+                pkt[2] = _state.Buff[5];
+                pkt[3] = _state.Buff[6];
+                ok = _hid.Write(reportId, pkt) && WriteFlash(reportId);
+                break;
+            case 8: // LED: array[2]=Buff[2]
+                pkt[2] = _state.Buff[KeyState.IxGroup];
+                ok = _hid.Write(reportId, pkt) && WriteFlashLed(reportId);
+                break;
+            case 3: // мышь: array[2..6]=Buff[5..9]
+                for (int i = 0; i < 5; i++) pkt[2 + i] = _state.Buff[5 + i];
+                ok = _hid.Write(reportId, pkt) && WriteFlash(reportId);
+                break;
+            default:
+                ShowFlash(false);
+                return;
         }
-        else if (t == 2)
-        {
-            data[2] = _state.Buff[5];
-            data[3] = _state.Buff[6];
-            ok = _hid.Write(reportId, data) && WriteFlash(reportId);
-        }
-        else if (t == 8)
-        {
-            data[2] = _state.Buff[2];
-            ok = _hid.Write(reportId, data) && WriteFlashLed(reportId);
-        }
-        else if (t == 3)
-        {
-            for (int i = 0; i < 5; i++) data[2 + i] = _state.Buff[5 + i];
-            ok = _hid.Write(reportId, data) && WriteFlash(reportId);
-        }
-        else { ShowFlash(false); return; }
 
         ShowFlash(ok);
+    }
+
+    /// <summary>Send_SwLayer оригинала: пакет 0xA1, слой (0→1), перед пакетами данных.</summary>
+    private void SendSwLayer(byte reportId)
+    {
+        byte layer = (byte)_currentLayer;
+        if (layer == 0) layer = 1;
+        _hid.Write(reportId, new byte[] { 0xA1, layer });
     }
 
     /// <summary>Команда флеша: 0xAA 0xAA (оригинал Send_WriteFlash_Cmd).</summary>

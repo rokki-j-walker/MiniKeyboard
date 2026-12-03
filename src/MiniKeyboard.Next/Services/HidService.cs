@@ -87,10 +87,13 @@ public sealed class HidService : IDisposable
             report.ReportId = reportId;
             for (int i = 0; i < Math.Min(8, data.Length); i++)
                 report.Data[i] = data[i];
-            return _device.WriteReport(report, 500);
+            bool ok = _device.WriteReport(report, 500);
+            Log($"WRITE rid={reportId} data=[{string.Join(",", report.Data.Take(8))}] -> {(ok ? "ok" : "fail")}");
+            return ok;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"WRITE исключение: {ex.Message}");
             return false;
         }
     }

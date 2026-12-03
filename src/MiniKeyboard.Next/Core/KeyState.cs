@@ -60,33 +60,41 @@ public sealed class KeyState
         }
     }
 
-    /// <summary>Модификатор (Ctrl/Shift/Alt/Win) — байт в поле модификаторов.</summary>
+    /// <summary>
+    /// Модификатор (Ctrl/Shift/Alt/Win) — байт ПЕРЕД текущим слотом клавиши,
+    /// как оригинал: buff[KEY_Char_Num - 1] (курсор двигается только обычными клавишами).
+    /// </summary>
     public void AddModifier(byte mask, string label)
     {
         Buff[IxType] |= 1;
-        Buff[IxFun] |= mask;
+        Buff[CharNumCursor - 1] |= mask;
         FunKeyChar[FunCharCount++] = label;
     }
 
-    /// <summary>Медиа (тип |= 2): код в слот 5/6 в зависимости от ReportID (как оригинал).</summary>
-    public void AddMedia(byte reportId, byte code0, byte code2, string label)
+    /// <summary>ReportID с проба устройства (0/2/3) — влияет на коды медиа (как KeyParam.ReportID).</summary>
+    public byte ReportId { get; set; } = 3;
+
+    /// <summary>
+    /// Медиа (тип |= 2): код и слот зависят от ReportID — точно как MULKey оригинала
+    /// (например Play: rid0→buff[5]=64, rid2→buff[6]=4, rid3→buff[5]=205).
+    /// </summary>
+    public void AddMedia(byte code0, int off0, byte code2, int off2, byte code3, string label)
     {
         Buff[IxType] |= 2;
-        if (reportId == 0) { Buff[IxChar] = code0; }
-        else if (reportId == 2) { Buff[IxChar + 1] = code2; }
-        else { Buff[IxChar] = code0; }
+        if (ReportId == 0) Buff[IxChar + off0] = code0;
+        else if (ReportId == 2) Buff[IxChar + off2] = code2;
+        else Buff[IxChar] = code3;
         KeyChar[0] = label;
     }
 
-    /// <summary>Мышь (тип |= 3): данные в IxChar..+4.</summary>
-    public void AddMouse(byte b0, byte b1, byte b2, byte b3, byte b4, string label)
+    /// <summary>
+    /// Мышь (тип |= 3): пишет только переданные байты (как оригинал —
+    /// кнопки/колесо 4 байта, с модификатором 5-й).
+    /// </summary>
+    public void AddMouse(byte[] bytes, string label)
     {
         Buff[IxType] |= 3;
-        Buff[IxChar] = b0;
-        Buff[IxChar + 1] = b1;
-        Buff[IxChar + 2] = b2;
-        Buff[IxChar + 3] = b3;
-        Buff[IxChar + 4] = b4;
+        for (int i = 0; i < bytes.Length; i++) Buff[IxChar + i] = bytes[i];
         KeyChar[0] = label;
     }
 
