@@ -62,7 +62,8 @@ public abstract class BasePage : FlowLayoutPanel
             bool on = _highlight is not null && ids.Length > 0 && Array.TrueForAll(ids, id => _highlight!.Contains(id));
             ThemeService.StyleFlat(b,
                 on ? ThemeService.KeyAssigned : ThemeService.KeyIdle,
-                on ? ThemeService.KeyAssignedText : null);
+                on ? ThemeService.KeyAssignedText : null,
+                on ? ThemeService.KeyAssignedHover : null); // MK-27: зелёный не гаснет на ховере
         }
     }
 

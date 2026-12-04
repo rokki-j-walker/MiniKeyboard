@@ -58,6 +58,14 @@ public static class ThemeService
         ? Color.FromArgb(20, 83, 45)       // #14532D
         : Color.FromArgb(167, 243, 208);   // #A7F3D0
 
+    /// <summary>
+    /// Ховер для кнопки С назначением (MK-27): обычный KeyHover в светлой теме
+    /// почти белый — зелёная кнопка «гаснет», текст теряется.
+    /// </summary>
+    public static Color KeyAssignedHover => Current == Kind.Light
+        ? Color.FromArgb(167, 243, 208)   // #A7F3D0 — зелёный чуть насыщеннее
+        : Color.FromArgb(22, 101, 52);     // #166534 — чуть светлее основного
+
     public static Color Text => Current == Kind.Light
         ? Color.FromArgb(27, 36, 48)       // #1B2430
         : Color.FromArgb(229, 234, 242);   // #E5EAF2
@@ -120,15 +128,19 @@ public static class ThemeService
         foreach (Control c in root.Controls) Apply(c);
     }
 
-    /// <summary>Стиль плоской кнопки каталога (рамка + ховер).</summary>
-    public static void StyleFlat(Button b, Color back, Color? fore = null)
+    /// <summary>
+    /// Стиль плоской кнопки каталога (рамка + ховер).
+    /// hoverBack — цвет ховера для СОСТОЯНЫХ кнопок (выбрана/назначена): без него
+    /// светлый KeyHover перекрывает состояние и белый текст становится не виден (MK-27).
+    /// </summary>
+    public static void StyleFlat(Button b, Color back, Color? fore = null, Color? hoverBack = null)
     {
         b.BackColor = back;
         b.ForeColor = fore ?? Text;
         b.FlatStyle = FlatStyle.Flat;
         b.FlatAppearance.BorderColor = Outline;
-        b.FlatAppearance.MouseOverBackColor = KeyHover;
-        b.FlatAppearance.MouseDownBackColor = MenuHover;
+        b.FlatAppearance.MouseOverBackColor = hoverBack ?? KeyHover;
+        b.FlatAppearance.MouseDownBackColor = hoverBack ?? MenuHover;
     }
 
     /// <summary>Стиль акцентной кнопки (Download).</summary>

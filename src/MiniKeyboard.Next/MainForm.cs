@@ -499,8 +499,9 @@ public class MainForm : Form
     private void PaintKey(Button b, int keyNum, bool assigned)
     {
         bool selected = keyNum == _state.SelectedKey;
-        if (selected) ThemeService.StyleFlat(b, ThemeService.KeySelected, ThemeService.KeySelectedText);
-        else if (assigned) ThemeService.StyleFlat(b, ThemeService.KeyAssigned, ThemeService.KeyAssignedText);
+        // hover состояных кнопок — свой (MK-27): светлый KeyHover «съедал» белый текст
+        if (selected) ThemeService.StyleFlat(b, ThemeService.KeySelected, ThemeService.KeySelectedText, ThemeService.AccentHover);
+        else if (assigned) ThemeService.StyleFlat(b, ThemeService.KeyAssigned, ThemeService.KeyAssignedText, ThemeService.KeyAssignedHover);
         else ThemeService.StyleFlat(b, ThemeService.KeyIdle, ThemeService.TextSecondary);
     }
 
@@ -731,7 +732,8 @@ public class MainForm : Form
             bool active = _currentLayer == i + 1;
             ThemeService.StyleFlat(_layerButtons[i],
                 active ? ThemeService.KeySelected : ThemeService.KeyIdle,
-                active ? ThemeService.KeySelectedText : ThemeService.Text);
+                active ? ThemeService.KeySelectedText : ThemeService.Text,
+                active ? ThemeService.AccentHover : null); // MK-27: ховер не должен гасить активную кнопку
         }
     }
 
@@ -882,7 +884,8 @@ public class MainForm : Form
             if (_tabButtons[i] is not null)
                 ThemeService.StyleFlat(_tabButtons[i],
                     i == index ? ThemeService.KeySelected : ThemeService.MenuBg,
-                    i == index ? ThemeService.KeySelectedText : ThemeService.Text);
+                    i == index ? ThemeService.KeySelectedText : ThemeService.Text,
+                    i == index ? ThemeService.AccentHover : null); // MK-27: ховер активной вкладки
 
         _pageHost.Controls.Clear();
         if (!_pageCache.TryGetValue(index, out var page))
@@ -968,7 +971,8 @@ public class MainForm : Form
             if (_tabButtons[i] is not null)
                 ThemeService.StyleFlat(_tabButtons[i],
                     i == _tabIndex ? ThemeService.KeySelected : ThemeService.MenuBg,
-                    i == _tabIndex ? ThemeService.KeySelectedText : ThemeService.Text);
+                    i == _tabIndex ? ThemeService.KeySelectedText : ThemeService.Text,
+                    i == _tabIndex ? ThemeService.AccentHover : null);
 
         ThemeService.StyleAccent(_download);
         ThemeService.StyleFlat(_cancel, ThemeService.KeyIdle);
