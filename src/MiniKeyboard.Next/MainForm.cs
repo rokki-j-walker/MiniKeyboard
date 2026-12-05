@@ -98,6 +98,9 @@ public class MainForm : Form
     private readonly List<string> _devicePaths = new();
     private bool _comboGuard; // не реагировать на события во время заполнения списков
 
+    /// <summary>Общий мелкий шрифт кнопок KEY/K:25 кнопок не плодят GDI-шрифты (MK-54).</summary>
+    private static readonly Font KeyFont = new("Segoe UI", 8.25f);
+
     public MainForm()
     {
         Text = "MINI KeyBoard";
@@ -216,7 +219,7 @@ public class MainForm : Form
                 Size = new Size(72, 66),
                 Location = new Point(10 + (i % 4) * 78, 24 + (i / 4) * 70),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font.FontFamily, 8.25f),
+                Font = KeyFont,
                 TextAlign = ContentAlignment.MiddleCenter,
             };
             b.Click += (_, _) => SelectPhysical(n, b);
@@ -243,7 +246,7 @@ public class MainForm : Form
                     Size = new Size(98, 60),
                     Location = new Point(10 + s * 104, 24),
                     FlatStyle = FlatStyle.Flat,
-                    Font = new Font(Font.FontFamily, 8.25f),
+                    Font = KeyFont,
                     TextAlign = ContentAlignment.MiddleCenter,
                 };
                 b.Click += (_, _) => SelectPhysical(num, b);
