@@ -80,7 +80,7 @@ public static class LangService
     {
         ["Connected"] = "Connected",
         ["Not connected"] = "Not connected",
-        ["Download"] = "Download",
+        ["Download"] = "Write",
         ["Cancel"] = "Cancel",
         ["Layer1"] = "Layer1",
         ["Layer2"] = "Layer2",
@@ -96,6 +96,8 @@ public static class LangService
         ["Multimedia"] = "Multimedia",
         ["LED"] = "LED",
         ["Mouse"] = "Mouse",
+        ["Keys"] = "Keys",
+        ["Reserved for encoders"] = "Reserved for encoders K1/K2 (as in the original)",
         ["Digits"] = "Digits",
         ["NumPad"] = "NumPad",
         ["SystemKeys"] = "System keys",

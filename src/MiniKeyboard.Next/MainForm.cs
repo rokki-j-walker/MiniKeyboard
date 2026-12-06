@@ -71,10 +71,10 @@ public class MainForm : Form
     private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
     // ================= Правая часть: вкладки + каталог =================
-    // «Клавиши» разбиты на вкладки (MK-53/57/58, указания заказчика):
-    // цифры (+ нумпад без дублей) / служебные / буквы и знаки
-    private readonly string[] _pageTitles = { "Digits", "SystemKeys", "Letters", "Multimedia", "LED", "Mouse" };
-    private readonly Button[] _tabButtons = new Button[6];
+    // «Клавиши» = цифры+буквы(QWERTY)+знаки в одной вкладке (MK-62),
+    // NumLock переехал в «Служебные» (MK-62)
+    private readonly string[] _pageTitles = { "Keys", "SystemKeys", "Multimedia", "LED", "Mouse" };
+    private readonly Button[] _tabButtons = new Button[5];
     private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
@@ -130,6 +130,8 @@ public class MainForm : Form
 
     private void BuildUi()
     {
+        _tip.ShowAlways = true; // подсказки видны и на disabled-кнопках (KEY13–16, MK-60)
+
         // ---- ComboBox: owner-draw в цветах темы (MK-53: нативный рендер игнорирует BackColor) ----
         foreach (var cb in new[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
             ThemeService.StyleCombo(cb);
@@ -222,7 +224,17 @@ public class MainForm : Form
                 Font = KeyFont,
                 TextAlign = ContentAlignment.MiddleCenter,
             };
-            b.Click += (_, _) => SelectPhysical(n, b);
+            if (i < 12)
+            {
+                b.Click += (_, _) => SelectPhysical(n, b);
+            }
+            else
+            {
+                // Слоты 13–16 на устройстве заняты крутилками K1/K2 (K1=13–15, K2=16–18 —
+                // по декомпиляции оригинала). В оригинале KEY13–16 вообще не подключены;
+                // у нас они были подключены и ЗАТИРАЛИ назначения энкодеров (MK-60).
+                b.Enabled = false;
+            }
             _keyButtons[i] = b;
             _grpKeys.Controls.Add(b);
         }
@@ -474,6 +486,13 @@ public class MainForm : Form
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
+            if (i >= 12)
+            {
+                // зарезервированы под энкодеры (MK-60): не показываем чужие назначения
+                _keyButtons[i].Text = $"KEY{n}\n{LangService.T("---")}";
+                PaintKey(_keyButtons[i], -1, false);
+                continue;
+            }
             string action = _state.Describe(n);
             bool assigned = action != "";
             // MK-55: пустое назначение → «---»; действие — целиком, без обрезки
@@ -895,9 +914,8 @@ public class MainForm : Form
         {
             page = _pageTitles[index] switch
             {
-                "Digits" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
+                "Keys" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
                 "SystemKeys" => new KeysPage(_state, OnPageChanged, KeysSection.System),
-                "Letters" => new KeysPage(_state, OnPageChanged, KeysSection.Letters),
                 "Multimedia" => new MediaPage(_state, OnPageChanged),
                 "LED" => new LedPage(_state, OnPageChanged),
                 _ => new MousePage(_state, OnPageChanged),
@@ -1027,6 +1045,9 @@ public class MainForm : Form
         if (!_flashLabel.Visible) _flashLabel.Text = "";
         _grpKeys.Text = LangService.T("KEY");
         // заголовки групп энкодеров — K1/K2/K3, не переводятся
+        // подсказка по зарезервированным KEY13–16 (MK-60)
+        for (int i = 12; i < 16; i++)
+            _tip.SetToolTip(_keyButtons[i], LangService.T("Reserved for encoders"));
         SetStatus(_hid.IsConnected);
         _page?.ApplyLanguage();
         _mods?.ApplyLanguage();
