@@ -82,9 +82,9 @@ public static class LangService
         ["Not connected"] = "Not connected",
         ["Download"] = "Write",
         ["Cancel"] = "Cancel",
-        ["Layer1"] = "Layer1",
-        ["Layer2"] = "Layer2",
-        ["Layer3"] = "Layer3",
+        ["Layer1"] = "Backlight 1",
+        ["Layer2"] = "Backlight 2",
+        ["Layer3"] = "Backlight 3",
         ["Download success"] = "Download success",
         ["Download failed"] = "Download failed",
         ["Theme"] = "Theme",
@@ -123,8 +123,9 @@ public static class LangService
         ["Preset saved"] = "Preset saved",
         ["Flashing"] = "Flashing…",
         ["Writing layer"] = "Writing layer…",
+        ["Backlight mode"] = "Backlight mode…",
         ["Flash save"] = "Flash save…",
         ["Packet"] = "Packet",
-        ["Layer written"] = "Layer written",
+        ["Layer written"] = "Backlight written",
     };
 }

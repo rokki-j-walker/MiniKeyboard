@@ -3,9 +3,9 @@
   "Not connected": "Не подключено",
   "Download": "Записать",
   "Cancel": "Отмена",
-  "Layer1": "Слой1",
-  "Layer2": "Слой2",
-  "Layer3": "Слой3",
+  "Layer1": "Подсветка 1",
+  "Layer2": "Подсветка 2",
+  "Layer3": "Подсветка 3",
   "Download success": "Заливка успешна",
   "Download failed": "Заливка неудачна",
   "Theme": "Тема",
@@ -44,7 +44,8 @@
   "Preset saved": "Пресет сохранён",
   "Flashing": "Заливка…",
   "Writing layer": "Запись слоя…",
+  "Backlight mode": "Режим подсветки…",
   "Flash save": "Сохранение во флеш…",
   "Packet": "Пакет",
-  "Layer written": "Слой записан"
+  "Layer written": "Подсветка записана"
 }

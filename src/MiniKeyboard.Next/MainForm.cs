@@ -54,12 +54,15 @@ public class MainForm : Form
     };
 
     // ================= Кастомный title bar (MK-53: тема/язык в заголовке окна) =================
-    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 32 };
-    private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 8) };
-    private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 7), Text = "MINI KeyBoard" };
-    private readonly Button _btnMin = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _btnMax = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _btnClose = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    // высота 36 вместо32: комбо темы/языка (естественная высота 30 под шрифт 9.75)
+    // не влезали в 32 и обрезались снизу (MK-63); Height комбо не держится —
+    // ComboBox DropDownList сбрасывает высоту под шрифт при наследовании.
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
+    private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 10) };
+    private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 9), Text = "MINI KeyBoard" };
+    private readonly Button _btnMin = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnMax = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnClose = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     // ================= Левая колонка =================
     // высоты под полную подпись действия на кнопке (MK-55: команда видна всегда)
@@ -71,10 +74,11 @@ public class MainForm : Form
     private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
     // ================= Правая часть: вкладки + каталог =================
+    // Вкладка LED УДАЛЕНА (MK-64): подсветка живёт в кнопках Layer1–3 подвала.
     // «Клавиши» = цифры+буквы(QWERTY)+знаки в одной вкладке (MK-62),
     // NumLock переехал в «Служебные» (MK-62)
-    private readonly string[] _pageTitles = { "Keys", "SystemKeys", "Multimedia", "LED", "Mouse" };
-    private readonly Button[] _tabButtons = new Button[5];
+    private readonly string[] _pageTitles = { "Keys", "SystemKeys", "Multimedia", "Mouse" };
+    private readonly Button[] _tabButtons = new Button[4];
     private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
@@ -106,9 +110,9 @@ public class MainForm : Form
         Text = "MINI KeyBoard";
         // кастомный title bar: тема/язык в заголовке окна (MK-53)
         FormBorderStyle = FormBorderStyle.None;
-        // высота под постоянный блок модификаторов снизу (MK-53):
-        // 770 − titlebar 32 − шапка 52 − подвал 58 = 618 на сплит;
-        // справа: вкладки 40 + модификаторы 230 → каталогу 348 (нужно ~352 для 8 рядов — влезает с запасом на770)
+        // высота под постоянный блок модификаторов снизу (MK-53/63):
+        // 770 − titlebar 36 − шапка 52 − подвал 58 = 624 на сплит;
+        // справа: вкладки 40 + модификаторы 56 → каталогу 528
         ClientSize = new Size(1240, 770);
         MinimumSize = new Size(1100, 620);
         StartPosition = FormStartPosition.CenterScreen;
@@ -138,7 +142,7 @@ public class MainForm : Form
 
         // ---- кастомный title bar (MK-53: тема/язык слева от кнопок окна) ----
         // Size ДО добавления детей: Anchor-правки считаются от текущей ширины панели
-        _titleBar.Size = new Size(ClientSize.Width, 32);
+        _titleBar.Size = new Size(ClientSize.Width, 36);
         _titleIcon.Image = Icon?.ToBitmap();
         _titleLabel.ForeColor = ThemeService.Text;
         _titleLabel.Text = Text;
@@ -151,9 +155,9 @@ public class MainForm : Form
         tb -= _btnMax.Width;
         _btnMin.Location = new Point(tb - _btnMin.Width, 0);
         tb -= _btnMin.Width + 10;
-        _langCombo.Location = new Point(tb - _langCombo.Width, 5);
+        _langCombo.Location = new Point(tb - _langCombo.Width, 3); // по центру title bar 36 (комбо 30)
         tb -= _langCombo.Width + 8;
-        _themeCombo.Location = new Point(tb - _themeCombo.Width, 5);
+        _themeCombo.Location = new Point(tb - _themeCombo.Width, 3);
 
         _themeCombo.SelectedIndexChanged += (_, _) =>
         {
@@ -212,6 +216,11 @@ public class MainForm : Form
         });
 
         // ---- левая колонка: KEY1–16 ----
+        // Слоты как в ОРИГИНАЛЕ (декомпиляция FormMain.cs): KEY1–12 → 1–12;
+        // KEY13–16 в оригинале НЕ подключены (нет обработчиков Click — только
+        // KEY1..KEY12 имеют handlers), потому что слоты 13–21 заняты крутилками
+        // K1=13–15, K2=16–18, K3=19–21. Раньше KEY13–16 писали в 13–16 и ЗАТИРАЛИ
+        // энкодеры + выбирались вместе с K1 (MK-60) — приведено к оригиналу.
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
@@ -230,10 +239,7 @@ public class MainForm : Form
             }
             else
             {
-                // Слоты 13–16 на устройстве заняты крутилками K1/K2 (K1=13–15, K2=16–18 —
-                // по декомпиляции оригинала). В оригинале KEY13–16 вообще не подключены;
-                // у нас они были подключены и ЗАТИРАЛИ назначения энкодеров (MK-60).
-                b.Enabled = false;
+                b.Enabled = false; // как в оригинале: не подключены
             }
             _keyButtons[i] = b;
             _grpKeys.Controls.Add(b);
@@ -314,6 +320,7 @@ public class MainForm : Form
         // ---- подвал ----
         // Size ДО добавления детей — иначе Anchor.Right посчитает смещение от дефолтной ширины
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, Size = new Size(ClientSize.Width, 58) };
+        // «Подсветка 1/2/3» (MK-65): ширина 116 под русский текст («Подсветка 1» ≈100px)
         string[] layerKeys = { "Layer1", "Layer2", "Layer3" };
         for (int i = 0; i < 3; i++)
         {
@@ -321,8 +328,8 @@ public class MainForm : Form
             var b = new Button
             {
                 Text = layerKeys[i],
-                Size = new Size(100, 34),
-                Location = new Point(12 + i * 108, 12),
+                Size = new Size(116, 34),
+                Location = new Point(12 + i * 124, 12),
                 FlatStyle = FlatStyle.Flat,
             };
             b.Click += (_, _) => OnLayerButton(idx + 1);
@@ -339,7 +346,7 @@ public class MainForm : Form
         _cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _cancel.Click += (_, _) => OnCancel();
 
-        _flashLabel.Location = new Point(348, 19);
+        _flashLabel.Location = new Point(392, 19); // после кнопок «Подсветка» шириной 116
         footer.Controls.Add(_download);
         footer.Controls.Add(_cancel);
         footer.Controls.Add(_flashLabel);
@@ -474,7 +481,6 @@ public class MainForm : Form
 
     private void SelectPhysical(int num, Button btn)
     {
-        if (_page is LedPage) return; // LED-страница в оригинале игнорирует выбор
         _state.SelectKey(num);
         UpdateKeyLabels();      // подписи + цвета (выбранная/настроенная)
         RefreshAssignment();    // подсветка команд в каталоге
@@ -488,7 +494,7 @@ public class MainForm : Form
             int n = i + 1;
             if (i >= 12)
             {
-                // зарезервированы под энкодеры (MK-60): не показываем чужие назначения
+                // KEY13–16 не подключены в оригинале (MK-60) — не показываем чужие назначения
                 _keyButtons[i].Text = $"KEY{n}\n{LangService.T("---")}";
                 PaintKey(_keyButtons[i], -1, false);
                 continue;
@@ -759,18 +765,32 @@ public class MainForm : Form
         }
     }
 
-    /// <summary>Запись слоя на устройство: Send_SwLayer + флеш, с прогрессбаром.</summary>
+    /// <summary>
+    /// Выбор слоя = выбрать И сразу залить данные (улучшение относительно оригинала —
+    /// там слой только меняет состояние редактирования). Кнопка LayerN заливает
+    /// ТИП ПОДСВЕТКИ N-1 (MK-64/65) — последовательность побайтово по оригиналу
+    /// (Download, ветка типа 8 / LED):
+    ///   1) Send_SwLayer: [A1, слой]         (слой 0→1, как в оригинале);
+    ///   2) LED-пакет:    [176, (слой&lt;&lt;4)|8, режим]
+    ///      (LEDkey: KeySet_KeyNum=176, type|=8, Buff[2]=mode=0/1/2);
+    ///   3) Send_WriteFlashLED_Cmd: [AA, A1] — именно LED-сохранение
+    ///      (обычный Download шлёт AA AA).
+    /// </summary>
     private void FlashLayer()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
         byte reportId = _state.ReportId;
-        byte layer = (byte)_currentLayer;
+        byte layer = (byte)_currentLayer;       // 1..3 — как KEY_Cur_Layer оригинала
+        byte mode = (byte)(_currentLayer - 1);  // Layer1→режим0, Layer2→1, Layer3→2
         bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
         {
-            report(30, LangService.T("Writing layer"));
+            report(25, LangService.T("Writing layer"));
             if (!_hid.Write(reportId, SwLayerPacket(layer))) return false;
-            report(70, LangService.T("Flash save"));
-            return _hid.Write(reportId, new byte[] { 0xAA, 0xAA });
+            report(60, LangService.T("Backlight mode"));
+            var led = new byte[] { 176, (byte)((layer << 4) | 8), mode, 0, 0, 0, 0, 0 };
+            if (!_hid.Write(reportId, led)) return false;
+            report(90, LangService.T("Flash save"));
+            return _hid.Write(reportId, new byte[] { 0xAA, 0xA1 });
         });
         ShowFlash(ok, ok ? LangService.T("Layer written") : null);
     }
@@ -917,7 +937,6 @@ public class MainForm : Form
                 "Keys" => new KeysPage(_state, OnPageChanged, KeysSection.Digits),
                 "SystemKeys" => new KeysPage(_state, OnPageChanged, KeysSection.System),
                 "Multimedia" => new MediaPage(_state, OnPageChanged),
-                "LED" => new LedPage(_state, OnPageChanged),
                 _ => new MousePage(_state, OnPageChanged),
             };
             page.Dock = DockStyle.Fill;
@@ -1045,7 +1064,7 @@ public class MainForm : Form
         if (!_flashLabel.Visible) _flashLabel.Text = "";
         _grpKeys.Text = LangService.T("KEY");
         // заголовки групп энкодеров — K1/K2/K3, не переводятся
-        // подсказка по зарезервированным KEY13–16 (MK-60)
+        // подсказка по KEY13–16: не подключены в оригинале (MK-60)
         for (int i = 12; i < 16; i++)
             _tip.SetToolTip(_keyButtons[i], LangService.T("Reserved for encoders"));
         SetStatus(_hid.IsConnected);
