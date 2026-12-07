@@ -31,7 +31,23 @@ public static class LayerService
     /// <summary>Номер текущего (редактируемого) слоя (1..3).</summary>
     public static int Current { get; private set; } = 1;
 
-    /// <summary>Сброс в состояние по умолчанию: 3 пустых разрешённых слоя.</summary>
+    /// <summary>
+    /// Номер слоя, залитого на устройство (0 — неизвестно/не залито нами).
+    /// Это НЕ текущий слой редактирования: подсвечивается (зелёным) именно залитый,
+    /// меняется только при реальной заливке. Сохраняется в пресете.
+    /// </summary>
+    public static int Flashed { get; private set; }
+
+    /// <summary>Слой залит на прибор?</summary>
+    public static bool IsFlashed(int index) => index == Flashed;
+
+    /// <summary>Запомнить: текущий слой залит (вызывается после успешной заливки).</summary>
+    public static void MarkFlashed() => Flashed = Current;
+
+    /// <summary>
+    /// Сброс в состояние по умолчанию: 3 пустых разрешённых слоя.
+    /// Flashed НЕ трогаем — это знание о содержимом прибора, а не о редакторе.
+    /// </summary>
     public static void ResetDefaults()
     {
         Layers = MakeDefaults();
@@ -93,6 +109,7 @@ public static class LayerService
     public static void LoadFrom(Preset preset)
     {
         ResetDefaults();
+        Flashed = Math.Clamp(preset.Flashed, 0, Count); // что залито — из пресета
 
         if (preset.Layers.Count > 0)
         {
@@ -121,6 +138,7 @@ public static class LayerService
     public static void ApplyTo(Preset preset)
     {
         preset.Current = Current;
+        preset.Flashed = Flashed;
         preset.Layers = new Dictionary<string, Layer>();
         for (int i = 1; i <= Count; i++)
         {

@@ -1029,7 +1029,25 @@ public class MainForm : Form
         }
 
         bool ok = FlashForm.Run(this, LangService.T("Flashing"), report => WritePlan(plan, report));
+        if (ok) RememberFlashed();
         ShowFlash(ok);
+    }
+
+    /// <summary>
+    /// Успешная заливка: запомнить залитый слой — в памяти (зелёная полоса),
+    /// в пресете на диске (переживает перезапуск) и в базе «Сброса».
+    /// </summary>
+    private void RememberFlashed()
+    {
+        LayerService.MarkFlashed();
+        UpdateLayerBar();
+        if (_baseline is not null) _baseline.Flashed = LayerService.Flashed;
+        string? name = _presetCombo.SelectedItem as string ?? _baseline?.Name;
+        if (name is null) return;
+        var p = PresetService.Get(CurrentDeviceType(), name);
+        if (p is null) return;
+        p.Flashed = LayerService.Flashed;
+        PresetService.Put(CurrentDeviceType(), p);
     }
 
     /// <summary>
@@ -1052,7 +1070,9 @@ public class MainForm : Form
         if (!_hid.IsConnected) return;
         var plan = BuildFlashPlan();
         if (plan is null) return;               // пустой слой — нечего заливать
-        ShowFlash(WritePlan(plan, null));
+        bool ok = WritePlan(plan, null);
+        if (ok) RememberFlashed();
+        ShowFlash(ok);
     }
 
     /// <summary>
@@ -1113,10 +1133,11 @@ public class MainForm : Form
                 Cursor = Cursors.Hand,
             };
             b.Click += (_, _) => SwitchLayer(idx);
-            // кнопка ВЫБРАННОГО слоя — зелёная полоска снизу
+            // залитый на прибор слой — зелёная полоска снизу (это НЕ текущий
+            // слой редактирования: тот подсвечивается акцентной заливкой)
             b.Paint += (_, e) =>
             {
-                if (idx == LayerService.Current)
+                if (LayerService.IsFlashed(idx))
                 {
                     using var brush = new SolidBrush(ThemeService.Success);
                     e.Graphics.FillRectangle(brush, 0, b.ClientSize.Height - 3, b.ClientSize.Width, 3);
@@ -1179,7 +1200,7 @@ public class MainForm : Form
                 !enabled ? ThemeService.TextSecondary
                     : current ? ThemeService.KeySelectedText : ThemeService.Text,
                 current ? ThemeService.AccentHover : null);
-            b.Invalidate(); // перерисовать зелёную полоску выбранного слоя
+            b.Invalidate(); // перерисовать зелёную полоску залитого слоя
         }
         _layerEnabled.Text = LangService.T("Allow layer");
         _layerEnabled.Checked = LayerService.IsEnabled(LayerService.Current);
