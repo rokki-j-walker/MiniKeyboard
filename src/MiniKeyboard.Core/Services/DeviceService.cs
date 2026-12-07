@@ -31,7 +31,7 @@ public sealed class DeviceService : IDeviceService, IDisposable
     private Overlapped _readOv;
     private volatile bool _connected;
 
-    // MK-02: все операции с handle под одним lock; пока идёт заливка (_busy),
+
     // UI-Tick вообще не трогает устройство — UI не блокируется на ожидании
     private readonly object _sync = new();
     private volatile bool _busy;
@@ -39,7 +39,7 @@ public sealed class DeviceService : IDeviceService, IDisposable
     public bool IsConnected => _connected;
     public string? DevicePath { get; private set; }
 
-    /// <summary>Заливка активна: Tick пропускает шаг (MK-02).</summary>
+    /// <summary>Заливка активна: Tick пропускает шаг.</summary>
     public void SetBusy(bool busy) => _busy = busy;
 
     /// <summary>Событие лога (строка).</summary>
@@ -82,7 +82,7 @@ public sealed class DeviceService : IDeviceService, IDisposable
     /// <summary>Вызывается по таймеру из UI: подключение/проверка живости.</summary>
     public void Tick()
     {
-        if (_busy) return; // идёт заливка — не мешаем и не блокируем UI (MK-02)
+        if (_busy) return; // идёт заливка — не мешаем и не блокируем UI
         lock (_sync)
         {
             if (!_connected) TryConnect();
@@ -250,7 +250,7 @@ public sealed class DeviceService : IDeviceService, IDisposable
     /// <summary>Кандидат интерфейса конфига (один инстанс MI_01 = одно физическое устройство).</summary>
     /// <param name="Path">Путь интерфейса.</param>
     /// <param name="Label">Метка для списка.</param>
-    /// <param name="Serial">Серийный идентификатор (инстанс устройства) — для привязки проекта (MK-16).</param>
+    /// <param name="Serial">Серийный идентификатор (инстанс устройства) — для привязки проекта.</param>
     public sealed record DeviceCandidate(string Path, string Label, string Serial);
 
     /// <summary>Выбранный в списке путь устройства; null = любое доступное.</summary>
@@ -304,7 +304,7 @@ public sealed class DeviceService : IDeviceService, IDisposable
             string instance = (b > 0 && c > b) ? path.Substring(b + 1, c - b - 1) : path;
             var parts = instance.Split('&');
             string tag = parts.Length > 1 ? parts[1] : instance;
-            list.Add(new DeviceCandidate(path, $"Макропад {tag}", instance)); // MK-16: instance = серийный идентификатор
+            list.Add(new DeviceCandidate(path, $"Макропад {tag}", instance));
         }
         return list;
     }

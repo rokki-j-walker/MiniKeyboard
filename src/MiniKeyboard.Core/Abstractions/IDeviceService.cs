@@ -3,7 +3,7 @@ using MiniKeyboard.Models;
 
 namespace MiniKeyboard.Abstractions;
 
-/// <summary>Устройство HID (MK-22): подключение, кандидаты, запись отчётов.</summary>
+/// <summary>Устройство HID: подключение, кандидаты, запись отчётов.</summary>
 public interface IDeviceService
 {
     bool IsConnected { get; }

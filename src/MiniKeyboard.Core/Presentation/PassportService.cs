@@ -3,7 +3,7 @@ using MiniKeyboard.Services;
 
 namespace MiniKeyboard.ViewModels;
 
-/// <summary>Строки паспорта проекта (MK-21: вычислены из Project без состояния VM).</summary>
+/// <summary>Строки паспорта проекта.</summary>
 public sealed record PassportData(
     string Template,
     int Total,
@@ -18,7 +18,7 @@ public sealed record PassportData(
     int Snapshots);
 
 /// <summary>
-/// Вычисление паспорта проекта (MK-21: чистые функции, выделены из MainViewModel).
+/// Вычисление паспорта проекта.
 /// Наблюдаемые значения остаются в VM (свойства Raise), здесь — только расчёт.
 /// </summary>
 public static class PassportService
@@ -51,7 +51,7 @@ public static class PassportService
             snapshots);
     }
 
-    /// <summary>Строка привязки: VID:PID [+ Serial], при несовпадении — «⚠ другое устройство» (MK-16).</summary>
+    /// <summary>Строка привязки: VID:PID [+ Serial], при несовпадении — «⚠ другое устройство».</summary>
     public static string BindingText(ProjectBinding binding, string? selectedSerial)
     {
         string vidPid = $"{binding.Vid}:{binding.Pid}";
@@ -59,7 +59,7 @@ public static class PassportService
         if (string.IsNullOrWhiteSpace(serial)) return vidPid;
         bool match = !string.IsNullOrWhiteSpace(selectedSerial) &&
             string.Equals(selectedSerial, serial, StringComparison.OrdinalIgnoreCase);
-        string tail = match ? serial : serial + " " + LangService.T("⚠ другое устройство"); // MK-41
+        string tail = match ? serial : serial + " " + LangService.T("⚠ другое устройство");
         return $"{vidPid} · {tail}";
     }
 }

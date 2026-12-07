@@ -14,7 +14,7 @@ public sealed class FlashOutcome
 /// <summary>
 /// Заливка: последовательность повторяет оригинал — на каждое действие
 /// смена слоя (0xA1) → пакеты → flash-save (как Download в оригинале).
-/// План и выполнение обходят один и тот же <see cref="BuildOperations"/> (MK-03),
+/// План и выполнение обходят один и тот же <see cref="BuildOperations"/>,
 /// поэтому число отчётов в плане совпадает с фактом.
 /// </summary>
 public sealed class FlashService : IFlashService
@@ -29,10 +29,10 @@ public sealed class FlashService : IFlashService
         int Layer, string Label, string Trigger, ActionDef Action,
         List<byte[]>? Packets, string? Skip);
 
-    /// <summary>Число отчётов на действие: смена слоя + пакеты + flash-save (MK-03).</summary>
+    /// <summary>Число отчётов на действие: смена слоя + пакеты + flash-save.</summary>
     private static int ReportsOf(FlashOp op) => (op.Packets?.Count ?? 0) + 2;
 
-    /// <summary>Единый источник для плана и выполнения (MK-03): один обход проекта.</summary>
+    /// <summary>Единый источник для плана и выполнения: один обход проекта.</summary>
     private static List<FlashOp> BuildOperations(Project project)
     {
         var ops = new List<FlashOp>();
@@ -53,7 +53,7 @@ public sealed class FlashService : IFlashService
                     {
                         ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
                             string.Format(LangService.T("⚠ L{0} · {1} · {2}: слот неизвестен — пропущен"),
-                                layer, ctrl.Label, Triggers.Title(trigger)))); // MK-41
+                                layer, ctrl.Label, Triggers.Title(trigger))));
                         continue;
                     }
 
@@ -61,7 +61,7 @@ public sealed class FlashService : IFlashService
                     if (packets is null)
                     {
                         ops.Add(new FlashOp(layer, ctrl.Label, Triggers.Title(trigger), action, null,
-                            string.Format(LangService.T("⚠ L{0} · {1}: {2}"), layer, ctrl.Label, error ?? ""))); // MK-41
+                            string.Format(LangService.T("⚠ L{0} · {1}: {2}"), layer, ctrl.Label, error ?? "")));
                         continue;
                     }
 
@@ -72,7 +72,7 @@ public sealed class FlashService : IFlashService
         return ops;
     }
 
-    /// <summary>Строка действия: план добавляет число отчётов, лог — галочку (MK-41: шаблон-перевод).</summary>
+    /// <summary>Строка действия: план добавляет число отчётов, лог — галочку.</summary>
     private static string LineOf(FlashOp op, bool forPlan)
     {
         string core = string.Format(LangService.T("L{0} · {1} · {2} → {3}"),
@@ -100,7 +100,7 @@ public sealed class FlashService : IFlashService
         var ops = BuildOperations(project);
         int total = ops.Where(o => o.Packets is not null).Sum(ReportsOf);
         int done = 0;
-        bool cancelled = false; // MK-33: отмена не должна быть успехом
+        bool cancelled = false;
 
         foreach (var op in ops)
         {
@@ -138,7 +138,7 @@ public sealed class FlashService : IFlashService
             outcome.Lines.Add(LineOf(op, forPlan: false));
         }
 
-        // MK-33: отмена (cancelled) или ошибка записи (Lines содержит ✗) — не успех
+
         outcome.Success = outcome.Written > 0 && !cancelled
             && !outcome.Lines.Exists(l => l.StartsWith("✗"));
         if (!outcome.Success && !cancelled && !outcome.Lines.Exists(l => l.StartsWith("✗")))
@@ -146,7 +146,7 @@ public sealed class FlashService : IFlashService
         return outcome;
     }
 
-    /// <summary>Пауза между отчётами; false = отмена (ct сработал) — MK-02/MK-03.</summary>
+    /// <summary>Пауза между отчётами; false = отмена (ct сработал)/</summary>
     private static bool Pause(CancellationToken ct, FlashOutcome outcome)
     {
         if (!ct.WaitHandle.WaitOne(DelayMs)) return true;
@@ -203,7 +203,7 @@ public sealed class FlashService : IFlashService
             {
                 if (!KeyCodes.Map.TryGetValue(a.Key, out int code))
                 {
-                    error = string.Format(LangService.T("неизвестная клавиша «{0}»"), a.Key); // MK-41
+                    error = string.Format(LangService.T("неизвестная клавиша «{0}»"), a.Key);
                     return null;
                 }
                 var pairs = new List<(byte, byte)> { (a.ModifierByte(), (byte)code) };
@@ -213,7 +213,7 @@ public sealed class FlashService : IFlashService
             {
                 if (!Catalog.MediaCodes.TryGetValue(a.Media, out byte code))
                 {
-                    error = string.Format(LangService.T("неизвестное медиа-действие «{0}»"), a.Media); // MK-41
+                    error = string.Format(LangService.T("неизвестное медиа-действие «{0}»"), a.Media);
                     return null;
                 }
                 return new List<byte[]> { Pkt.Media(slot, layer, code) };
@@ -224,7 +224,7 @@ public sealed class FlashService : IFlashService
                 return new List<byte[]> { Pkt.Mouse(slot, layer, buttons, 0, 0, wheel, wheelMod) };
             }
             default:
-                error = LangService.T("действие не задано"); // MK-41
+                error = LangService.T("действие не задано");
                 return null;
         }
     }

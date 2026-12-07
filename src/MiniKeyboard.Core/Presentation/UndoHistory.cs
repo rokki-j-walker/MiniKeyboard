@@ -1,12 +1,11 @@
 namespace MiniKeyboard.ViewModels;
 
 /// <summary>
-/// История undo/redo в виде стеков JSON-снимков (MK-21: выделено из MainViewModel;
-/// лимит — MK-07.1). Ограничение: <see cref="MaxSteps"/> самых свежих снимков.
+/// История undo/redo в виде стеков JSON-снимков. Ограничение: <see cref="MaxSteps"/> самых свежих снимков.
 /// </summary>
 public sealed class UndoHistory
 {
-    /// <summary>Максимум снимков в истории (MK-07): защита от неограниченного роста.</summary>
+    /// <summary>Максимум снимков в истории: защита от неограниченного роста.</summary>
     public const int MaxSteps = 100;
 
     private readonly Stack<string> _undo = new();
@@ -49,7 +48,7 @@ public sealed class UndoHistory
         return _redo.Pop();
     }
 
-    /// <summary>Ограничить стек, отбросив самые старые снимки сверху (MK-07.1).</summary>
+    /// <summary>Ограничить стек, отбросив самые старые снимки сверху.</summary>
     private static void Trim(Stack<string> s)
     {
         if (s.Count <= MaxSteps) return;

@@ -4,7 +4,7 @@ using MiniKeyboard.Models;
 namespace MiniKeyboard.Abstractions;
 
 /// <summary>
-/// Хранилище данных приложения (MK-22): VM зависит от интерфейса,
+/// Хранилище данных приложения: VM зависит от интерфейса,
 /// в тестах подменяется fake вместо файловой системы.
 /// </summary>
 public interface IStorage

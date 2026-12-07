@@ -4,7 +4,7 @@ using MiniKeyboard.Models;
 namespace MiniKeyboard.Abstractions;
 
 /// <summary>
-/// Адаптер статического <see cref="Storage"/> под <see cref="IStorage"/> (MK-22):
+/// Адаптер статического <see cref="Storage"/> под <see cref="IStorage"/>:
 /// VM получает хранилище через конструктор, в тестах — fake.
 /// </summary>
 public sealed class FileStorageAdapter : IStorage

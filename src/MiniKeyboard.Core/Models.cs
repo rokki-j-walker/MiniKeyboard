@@ -67,7 +67,7 @@ public sealed class ActionDef
         return m;
     }
 
-    /// <summary>Отображаемое имя действия; переводится через LangService (MK-41).</summary>
+    /// <summary>Отображаемое имя действия; переводится через LangService.</summary>
     public string Display()
     {
         switch (Type)

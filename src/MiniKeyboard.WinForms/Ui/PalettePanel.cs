@@ -18,7 +18,7 @@ public sealed class PalettePanel : Panel
     private int _hover = -1;
     private Point _dragStart;
     private bool _dragPending;
-    private int _scrollY; // MK-09.3: вертикальный скролл (mini16 = 25 плиток)
+    private int _scrollY;
 
     /// <summary>Двойной клик по плитке → добавить элемент (id из Def.Id).</summary>
     public event Action<string>? TileDoubleClicked;
@@ -118,7 +118,7 @@ public sealed class PalettePanel : Panel
             var font = new Font(Font.FontFamily, 9f);
             try
             {
-                // MK-41: префикс — символ, переводится только Label
+
                 string disp = (item.Def.Kind == Models.ControlKind.Encoder ? "◎ " : "▪ ")
                     + LangService.T(item.Def.Label);
                 TextRenderer.DrawText(g, disp, font, textRect, Blend(text, BackColor, alpha),
@@ -128,7 +128,7 @@ public sealed class PalettePanel : Panel
             finally { font.Dispose(); }
         }
 
-        // MK-40: индикатор вертикальной прокрутки (видно, что есть скрытые плитки)
+
         int maxScroll = MaxScroll;
         if (maxScroll > 0)
         {
@@ -168,7 +168,7 @@ public sealed class PalettePanel : Panel
                 if (idx >= 0 && !_items[idx].InField)
                 {
                     string disp = (_items[idx].Def.Kind == Models.ControlKind.Encoder ? "◎ " : "▪ ")
-                        + LangService.T(_items[idx].Def.Label); // MK-41
+                        + LangService.T(_items[idx].Def.Label);
                     FieldCanvas.DragWithGhost(this, _items[idx], DragDropEffects.Copy, disp);
                 }
             }

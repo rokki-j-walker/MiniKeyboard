@@ -1,6 +1,6 @@
 namespace MiniKeyboard.Abstractions;
 
-/// <summary>Наблюдатель «что устройство шлёт само» — сверка (MK-22).</summary>
+/// <summary>Наблюдатель «что устройство шлёт само» — сверка.</summary>
 public interface IObserverService
 {
     event Action<string, string, string>? Observed;

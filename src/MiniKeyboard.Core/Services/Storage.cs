@@ -12,15 +12,14 @@ public sealed class AppSettings
     public string? LastProject { get; set; }
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "ru";
-    /// <summary>Масштаб поля (MK-29): UI-настройка, в проект не пишется.</summary>
+    /// <summary>Масштаб поля: UI-настройка, в проект не пишется.</summary>
     public double FieldZoom { get; set; } = 1.0;
-    /// <summary>Выбранное устройство — переживает перезапуск (MK-16).</summary>
+    /// <summary>Выбранное устройство — переживает перезапуск.</summary>
     public string? SelectedDevicePath { get; set; }
 }
 
 /// <summary>
 /// JSON-хранилище в %APPDATA%\MiniKeyboard (projects / drafts / templates / snapshots / logs / settings).
-/// MK-05: имена файлов с хэшем (нет коллизий «a:b»/«a?b» → «a_b.json»), битые файлы
 /// уходят в карантин corrupt/, перезапись проекта — с .bak и проверкой целостности,
 /// лог пишется фоновым потребителем канала (не блокирует UI).
 /// </summary>
@@ -44,7 +43,7 @@ public static class Storage
 
     private static readonly object IoLock = new();
 
-    // ---------- Фоновая запись лога (MK-05): UI только кладёт строку в канал ----------
+    // ---------- Фоновая запись лога: UI только кладёт строку в канал ----------
 
     private static readonly Channel<string> LogChannel = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true });
@@ -123,14 +122,14 @@ public static class Storage
                 catch (Exception ex)
                 {
                     Log($"ОШИБКА чтения {Path.GetFileName(file)}: {ex.Message}", LogLevel.Error);
-                    Quarantine(file); // MK-05: битый файл не теряем, убираем из выдачи
+                    Quarantine(file);
                 }
             }
         }
         return result.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Валидация схемы проекта (MK-36): null-коллекции не должны падать в VM/UI.</summary>
+    /// <summary>Валидация схемы проекта: null-коллекции не должны падать в VM/UI.</summary>
     private static bool ValidateProject(Project? p)
     {
         if (p is null) return false;
@@ -159,7 +158,7 @@ public static class Storage
                 // файл мог принадлежать другому проекту из старой коллизии имён — не отдаём чужое
                 if (p is null || !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                     return null;
-                ValidateProject(p); // MK-36
+                ValidateProject(p);
                 return p;
             }
             catch (Exception ex)
@@ -183,7 +182,7 @@ public static class Storage
             {
                 var json = SerializeProject(project);
 
-                // проверка целостности до замены (MK-05)
+                // проверка целостности до замены
                 Project? check;
                 try { check = JsonSerializer.Deserialize<Project>(json, JsonOpts); }
                 catch (Exception ex) { Log($"ОШИБКА проверки целостности «{project.Name}»: {ex.Message}"); return; }
@@ -240,7 +239,7 @@ public static class Storage
         catch (Exception ex) { Log($"ОШИБКА десериализации: {ex.Message}"); return null; }
     }
 
-    // ---------- Черновики (автосохранение, debounce — MK-07) ----------
+    // ---------- Черновики (автосохранение, debounce) ----------
 
     private static Timer? _draftTimer;
     private static string? _draftName;
@@ -248,7 +247,7 @@ public static class Storage
 
     /// <summary>
     /// Отложенная запись черновика: сериализация — сразу на вызывающем (UI) потоке,
-    /// запись на диск — через 750 мс, с отменой при новом изменении/удалении (MK-07.3).
+    /// запись на диск — через 750 мс, с отменой при новом изменении/удалении.
     /// </summary>
     public static void SaveDraft(Project project)
     {
@@ -295,7 +294,7 @@ public static class Storage
             try
             {
                 var p = JsonSerializer.Deserialize<Project>(File.ReadAllText(path), JsonOpts);
-                // MK-36: чужой черновик из старой коллизии имён не отдаём
+
                 if (p is null || !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                     return null;
                 ValidateProject(p);
@@ -334,7 +333,7 @@ public static class Storage
     public static SnapshotInfo SaveFlashSnapshot(Project project)
     {
         var when = DateTime.Now;
-        // MK-36: миллисекунды — два снапшота в одну секунду не перетирают друг друга
+
         var file = FileStem(project.Name) + $"__{when:yyyyMMdd_HHmmssfff}.json";
         var path = Path.Combine(SnapshotsDir, file);
         string json;
@@ -343,14 +342,14 @@ public static class Storage
             json = SerializeProject(project);
             File.WriteAllText(path, json);
         }
-        // MK-18: метаданные — устройство (из привязки) и хэш содержимого
+
         string device = $"{project.Binding.Vid}:{project.Binding.Pid}" +
             (string.IsNullOrWhiteSpace(project.Binding.Serial) ? "" : $" · {project.Binding.Serial}");
         Log($"Снапшот заливки «{project.Name}» → {file}");
         return new SnapshotInfo(path, when, device, ShortHash(json));
     }
 
-    /// <summary>Короткий стабильный SHA-1 (8 hex) от содержимого снапшота (MK-18).</summary>
+    /// <summary>Короткий стабильный SHA-1 (8 hex) от содержимого снапшота.</summary>
     private static string ShortHash(string json)
     {
         var bytes = System.Security.Cryptography.SHA1.HashData(
@@ -372,7 +371,7 @@ public static class Storage
                 foreach (var file in Directory.EnumerateFiles(SnapshotsDir, prefix + "*.json"))
                 {
                     var info = new FileInfo(file);
-                    // MK-18: метаданные читаются при листинге (файлы маленькие)
+
                     string device = "", hash = "";
                     try
                     {
@@ -446,7 +445,7 @@ public static class Storage
         return byId.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Сохранить/перезаписать пользовательский шаблон (MK-15).</summary>
+    /// <summary>Сохранить/перезаписать пользовательский шаблон.</summary>
     public static void SaveTemplate(DeviceTemplate t)
     {
         if (string.IsNullOrWhiteSpace(t.Id)) throw new ArgumentException("Шаблон без Id");
@@ -461,7 +460,7 @@ public static class Storage
         Log($"Шаблон «{t.Name}» сохранён ({t.Controls.Count} элементов)");
     }
 
-    /// <summary>Удалить пользовательский шаблон (MK-15). Встроенные не удаляются — их Id не в templates/.</summary>
+    /// <summary>Удалить пользовательский шаблон. Встроенные не удаляются — их Id не в templates/.</summary>
     public static void DeleteTemplate(string id)
     {
         lock (IoLock)
@@ -473,7 +472,7 @@ public static class Storage
         Log($"Шаблон {id} удалён");
     }
 
-    /// <summary>Валидация шаблона (MK-36): null-Controls не должен ломать создание проекта.</summary>
+    /// <summary>Валидация шаблона: null-Controls не должен ломать создание проекта.</summary>
     private static bool ValidateTemplate(DeviceTemplate? t)
     {
         if (t is null) return false;
@@ -486,7 +485,7 @@ public static class Storage
         return true;
     }
 
-    /// <summary>Пользовательские шаблоны (без встроенных) — для редактора (MK-15).</summary>
+    /// <summary>Пользовательские шаблоны (без встроенных) — для редактора.</summary>
     public static List<DeviceTemplate> LoadUserTemplates()
     {
         var list = new List<DeviceTemplate>();
@@ -509,11 +508,11 @@ public static class Storage
         return list;
     }
 
-    // ---------- Лог (MK-23: уровни + фоновая запись) ----------
+    // ---------- Лог ----------
 
     private static readonly List<string> RecentLines = new();
 
-    /// <summary>Уровень записи лога (MK-23).</summary>
+    /// <summary>Уровень записи лога.</summary>
     public enum LogLevel { Info, Warn, Error }
 
     public static void Log(string line) => Log(line, LogLevel.Info);
@@ -527,7 +526,7 @@ public static class Storage
             _ => "",
         };
         var text = $"{DateTime.Now:HH:mm:ss}  {prefix}{line}";
-        LogChannel.Writer.TryWrite(text); // фоновый потребитель пишет на диск (MK-05)
+        LogChannel.Writer.TryWrite(text); // фоновый потребитель пишет на диск
         lock (RecentLines)
         {
             RecentLines.Add(text);
@@ -540,7 +539,7 @@ public static class Storage
         lock (RecentLines) return RecentLines.ToList();
     }
 
-    // ---------- Утилиты (MK-05) ----------
+    // ---------- Утилиты ----------
 
     /// <summary>
     /// Имя файла = Sanitize(name)-&lt;FNV1a-хэш8&gt;: разные имена («a:b» и «a?b»)

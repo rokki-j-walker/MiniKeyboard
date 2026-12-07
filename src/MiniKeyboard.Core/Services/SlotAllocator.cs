@@ -3,7 +3,7 @@ using MiniKeyboard.Models;
 namespace MiniKeyboard.Services;
 
 /// <summary>
-/// Аллокация слотов ручных элементов (MK-06).
+/// Аллокация слотов ручных элементов.
 /// Раньше слот энкодера считался как 13 + encCount*3 по ТЕКУЩЕМУ числу энкодеров:
 /// после удаления энкодера из середины счётчик уменьшался и новый энкодер
 /// получал слоты, уже занятые существующим. Теперь слот ищется по фактической
@@ -15,7 +15,7 @@ public static class SlotAllocator
     public static HashSet<int> UsedSlots(IEnumerable<ProjectControl> controls)
         => UsedSlotsCore(controls.SelectMany(c => c.Slots));
 
-    /// <summary>Все занятые слоты шаблона (MK-15).</summary>
+    /// <summary>Все занятые слоты шаблона.</summary>
     public static HashSet<int> UsedSlots(IEnumerable<ControlDef> controls)
         => UsedSlotsCore(controls.SelectMany(c => c.Slots));
 
@@ -34,7 +34,7 @@ public static class SlotAllocator
     public static int NextButtonSlot(IEnumerable<ProjectControl> controls)
         => NextButtonSlotCore(controls.Select(c => (c.Kind, c.Slots)));
 
-    /// <summary>Свободный слот для кнопки в шаблоне (MK-15).</summary>
+    /// <summary>Свободный слот для кнопки в шаблоне.</summary>
     public static int NextButtonSlot(IEnumerable<ControlDef> controls)
         => NextButtonSlotCore(controls.Select(c => (c.Kind, c.Slots)));
 
@@ -61,7 +61,7 @@ public static class SlotAllocator
     public static int[] NextEncoderSlots(IEnumerable<ProjectControl> controls)
         => NextEncoderSlotsCore(controls.SelectMany(c => c.Slots));
 
-    /// <summary>Блок слотов энкодера в шаблоне (MK-15).</summary>
+    /// <summary>Блок слотов энкодера в шаблоне.</summary>
     public static int[] NextEncoderSlots(IEnumerable<ControlDef> controls)
         => NextEncoderSlotsCore(controls.SelectMany(c => c.Slots));
 

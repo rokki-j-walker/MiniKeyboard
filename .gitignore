@@ -13,3 +13,10 @@ analysis/
 artifacts/
 
 archive/
+
+# дев-инфо: не выгружается на GitHub (локально остаётся)
+tests/
+tools/
+reference/
+CHANGELOG.md
+assets/

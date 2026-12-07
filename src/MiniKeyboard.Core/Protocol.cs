@@ -175,7 +175,7 @@ public static class Catalog
 
     public static string MediaLabel(string id) => id switch
     {
-        // MK-41: источник — русский (как весь код); EN-перевод — в BuiltinEn
+
         "PlayPause" => "Воспроизведение/Пауза",
         "Prev" => "Предыдущий трек",
         "Next" => "Следующий трек",
@@ -193,7 +193,7 @@ public static class Catalog
 
     public static string MouseLabel(string id) => id switch
     {
-        // MK-41: источник — русский; EN-перевод — в BuiltinEn
+
         "Left" => "Мышь: левая",
         "Right" => "Мышь: правая",
         "Centre" => "Мышь: средняя",

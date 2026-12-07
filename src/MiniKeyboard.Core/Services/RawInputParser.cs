@@ -7,7 +7,7 @@ namespace MiniKeyboard.Services;
 public readonly record struct RawInputEvent(string Category, string Code, string Label);
 
 /// <summary>
-/// Чистый разбор RAWINPUT-кадров, без P/Invoke (вынесен из ObserverService — MK-01).
+/// Чистый разбор RAWINPUT-кадров, без P/Invoke (вынесен из ObserverService).
 /// Смещения считаются от StructLayout-структур winuser.h через Marshal.OffsetOf,
 /// поэтому не разъезжаются между x86/x64. RAWINPUTHEADER на x64 = 24 байта
 /// (DWORD dwType + DWORD dwSize + HANDLE + WPARAM) — проверено замером 2026-12-02.

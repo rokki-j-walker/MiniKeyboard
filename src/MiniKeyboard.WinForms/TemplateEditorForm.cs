@@ -6,7 +6,7 @@ using MiniKeyboard.WinForms.Ui;
 namespace MiniKeyboard.WinForms;
 
 /// <summary>
-/// Редактор шаблонов устройств (MK-15, вёрстка MK-38): докинг-раскладка
+/// Редактор шаблонов устройств: докинг-раскладка
 /// (адаптивна к DPI/размеру окна), кнопки в стиле приложения (FlatButton),
 /// состав (кнопки/энкодеры), авто-слоты, валидация дублей слотов.
 /// </summary>
@@ -30,7 +30,7 @@ public sealed class TemplateEditorForm : Form
     {
         Text = LangService.T("Редактор шаблонов");
         Size = new Size(640, 540);
-        MinimumSize = new Size(560, 460); // MK-38: окно масштабируется
+        MinimumSize = new Size(560, 460);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
@@ -38,7 +38,7 @@ public sealed class TemplateEditorForm : Form
         BackColor = Color.FromArgb(14, 22, 40);
         ForeColor = Color.FromArgb(230, 237, 247);
         Font = new Font("Segoe UI", 9f);
-        AutoScaleMode = AutoScaleMode.Dpi; // MK-38: DPI 125/150%
+        AutoScaleMode = AutoScaleMode.Dpi;
 
         // ---- нижняя панель: ошибка + действия (Dock=Bottom, всегда видна) ----
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(8) };
@@ -58,7 +58,7 @@ public sealed class TemplateEditorForm : Form
         _lstTpl.Dock = DockStyle.Fill;
         _lstTpl.BorderStyle = BorderStyle.FixedSingle;
         _lstTpl.DisplayMember = "Name";
-        _lstTpl.TranslateItems = true; // MK-41
+        _lstTpl.TranslateItems = true;
         var leftBtns = new Panel { Dock = DockStyle.Bottom, Height = 36 };
         _btnNew.Text = LangService.T("＋ Новый");
         _btnNew.Dock = DockStyle.Left;
@@ -77,7 +77,7 @@ public sealed class TemplateEditorForm : Form
         var lblCtl = new Label { Text = LangService.T("Состав (кнопки и крутилки)"), Dock = DockStyle.Top, Height = 24, Padding = new Padding(0, 8, 0, 0) };
         _lstControls.Dock = DockStyle.Fill;
         _lstControls.BorderStyle = BorderStyle.FixedSingle;
-        _lstControls.TranslateItems = true; // MK-41: «Кнопка 1» → «Button 1»
+        _lstControls.TranslateItems = true;
         var ctlBtns = new Panel { Dock = DockStyle.Bottom, Height = 36 };
         _btnAddBtn.Text = LangService.T("＋ Кнопка");
         _btnAddBtn.Dock = DockStyle.Left;
@@ -137,12 +137,12 @@ public sealed class TemplateEditorForm : Form
 
         _lstControls.SelectedIndexChanged += (_, _) =>
         {
-            // MK-37.1: кнопка «− Убрать» активируется при выборе элемента
+
             if (_syncing) return;
             _btnDelCtl.Enabled = _vm.HasSelection && _lstControls.SelectedItem is ControlDef;
         };
 
-        // MK-37.3: двойной клик — переименовать кнопку/крутилку
+
         _lstControls.MouseDoubleClick += (_, _) =>
         {
             if (_lstControls.SelectedItem is not ControlDef def) return;
@@ -173,7 +173,7 @@ public sealed class TemplateEditorForm : Form
         _btnClose.Click += (_, _) => Close();
     }
 
-    /// <summary>MK-37.6: предупреждение о несохранённых изменениях при закрытии.</summary>
+    /// <summary>: предупреждение о несохранённых изменениях при закрытии.</summary>
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (_vm.IsDirty &&

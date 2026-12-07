@@ -21,12 +21,12 @@ public sealed class CatalogPanel : Panel
         public string? Title;           // заголовок группы или заметка (отдельная строка)
         public int Y;
         public int H;
-        public bool IsNote;             // заметка (мелкий шрифт) — не зависит от языка (MK-41)
+        public bool IsNote;             // заметка (мелкий шрифт) — не зависит от языка
     }
 
     private int _hoverIndex = -1;       // индекс кнопки под курсором (-1 = нет)
     private readonly List<(Rectangle Rect, string Value, string Display, bool Enabled)> _buttons = new();
-    private readonly ToolTip _tip = new(); // MK-13: полное название кнопки
+    private readonly ToolTip _tip = new();
     private string _tipText = "";
 
     public CatalogPanel(MainViewModel vm)
@@ -97,13 +97,13 @@ public sealed class CatalogPanel : Panel
         {
             AddGroupTitle(LangService.T("Медиа"), ref y, capH);
             AddButtonRow(_vm.MediaOrder, ref y, w,
-                display: v => LangService.T(Catalog.MediaLabel(v))); // MK-41: id → подпись → перевод
+                display: v => LangService.T(Catalog.MediaLabel(v)));
         }
         else if (_vm.MouseVisible)
         {
             AddGroupTitle(LangService.T("Мышь"), ref y, capH);
             AddButtonRow(_vm.MouseOrder, ref y, w,
-                display: v => LangService.T(Catalog.MouseLabel(v))); // MK-41
+                display: v => LangService.T(Catalog.MouseLabel(v)));
         }
         else if (_vm.LedVisible)
         {
@@ -135,7 +135,7 @@ public sealed class CatalogPanel : Panel
         {
             foreach (var item in items)
             {
-                string text = display?.Invoke(item) ?? item; // MK-41: id → подпись
+                string text = display?.Invoke(item) ?? item;
                 var sz = TextRenderer.MeasureText(text, font, Size.Empty,
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
                 int bw = Math.Max(38, sz.Width + 16);
@@ -191,7 +191,7 @@ public sealed class CatalogPanel : Panel
             {
                 if (row.Title is null) continue;
                 var rect = new Rectangle(ox, row.Y + oy, ClientSize.Width, row.H);
-                bool isNote = row.IsNote; // MK-41: флаг, а не префикс строки
+                bool isNote = row.IsNote;
                 TextRenderer.DrawText(g, row.Title, isNote ? noteFont : titleFont, rect,
                     isNote ? text2 : section,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
@@ -254,7 +254,7 @@ public sealed class CatalogPanel : Panel
             Cursor = idx >= 0 && _vm.AssignKeyCommand.CanExecute(null) ? Cursors.Hand : Cursors.Default;
             Invalidate();
 
-            // MK-13/MK-41: тултип с полным названием действия (переведённое)
+
             string tip = idx >= 0 ? _buttons[idx].Display : "";
             if (tip != _tipText)
             {

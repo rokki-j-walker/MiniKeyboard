@@ -15,8 +15,7 @@ public sealed class ObserverService : IObserverService, IDisposable
     private const string DeviceHw = "VID_1189&PID_8890";
     private const string ConsumerHw = "MI_02&COL02";
 
-    // HID-отчёт: ReportID + до 64 байт данных → максимум 65 (MK-01: кадр 4 байта,
-    // буфер в 3 байта обрезал отчёт и ронял перезапуск чтения)
+    // HID-отчёт: ReportID + до 64 байт данных → максимум 65
     private const int ConsumerBufLen = 65;
 
     private IntPtr _consHandle = IntPtr.Zero;
@@ -97,7 +96,7 @@ public sealed class ObserverService : IObserverService, IDisposable
 
     /// <summary>
     /// Сбросить кэш hDevice → «наше устройство»: вызывать при смене/переподключении
-    /// устройства (MK-01, п.6 — кэш жил вечно и не инвалидировался).
+    /// устройства.
     /// </summary>
     public void InvalidateDeviceCache()
     {

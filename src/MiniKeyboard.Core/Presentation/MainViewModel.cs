@@ -119,7 +119,7 @@ public sealed class SnapshotItemVM
     public required string Path { get; init; }
     public required string WhenText { get; init; }
 
-    /// <summary>Метаданные: устройство и хэш (MK-18); пусто — не показывать.</summary>
+    /// <summary>Метаданные: устройство и хэш; пусто — не показывать.</summary>
     public string MetaText { get; init; } = "";
 
     /// <summary>Строка для списка истории: дата [+ устройство + хэш].</summary>
@@ -134,10 +134,10 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly IUiDispatcher _dispatcher;
     private readonly IThemeService _theme;
-    private readonly IStorage _storage;          // MK-22: DI, в тестах — fake
-    private readonly IDeviceService _device;     // MK-22
-    private readonly IFlashService _flash;       // MK-22
-    private readonly IObserverService _observer; // MK-22
+    private readonly IStorage _storage;
+    private readonly IDeviceService _device;
+    private readonly IFlashService _flash;
+    private readonly IObserverService _observer;
     private readonly List<DeviceTemplate> _templates;
     private readonly DeviceTemplate _noTemplate = new() { Id = "", Name = "— Без шаблона —" };
     private List<DeviceTemplate>? _newTemplates;
@@ -170,7 +170,7 @@ public sealed class MainViewModel : ObservableObject
     private string _keyFilter = "";
     private bool _lCtrl, _lShift, _lAlt, _lWin, _rCtrl, _rShift, _rAlt, _rWin;
 
-    // undo/redo — в UndoHistory (MK-21: выделено из VM; лимит MK-07)
+    // undo/redo — в UndoHistory
     private readonly UndoHistory _history = new();
     private string _lastState = "";
 
@@ -182,8 +182,8 @@ public sealed class MainViewModel : ObservableObject
 
     // план заливки (dry-run)
     private List<string> _flashPlan = new();
-    private CancellationTokenSource? _flashCts; // MK-04: отмена идущей заливки
-    private int _flashDone, _flashTotal;        // MK-04: прогресс в оверлее
+    private CancellationTokenSource? _flashCts;
+    private int _flashDone, _flashTotal;
     private ObservableCollection<SnapshotItemVM> _snapshotItems = new();
 
     /// <summary>Пресеты размера сетки (квадратные).</summary>
@@ -192,7 +192,7 @@ public sealed class MainViewModel : ObservableObject
     public const string NewButtonTile = "__new_button__";
     public const string NewEncoderTile = "__new_encoder__";
 
-    /// <summary>DI-конструктор (MK-22): по умолчанию — реальные сервисы; в тестах подменяются fake.</summary>
+    /// <summary>DI-конструктор: по умолчанию — реальные сервисы; в тестах подменяются fake.</summary>
     public MainViewModel(IUiDispatcher dispatcher, IThemeService theme,
         IStorage? storage = null, IDeviceService? device = null,
         IFlashService? flash = null, IObserverService? observer = null)
@@ -213,7 +213,7 @@ public sealed class MainViewModel : ObservableObject
         _device.ConnectionChanged += ok => RunOnUi(() =>
         {
             DeviceOk = ok;
-            _observer.InvalidateDeviceCache(); // hDevice мог смениться при переподключении (MK-01)
+            _observer.InvalidateDeviceCache(); // hDevice мог смениться при переподключении
             ApplyDeviceText();
             RefreshDevices();
         });
@@ -226,7 +226,7 @@ public sealed class MainViewModel : ObservableObject
         ConfirmDangerCommand = new RelayCommand(_ => ConfirmDanger(), _ => _overlay != OverlayKind.None);
         CancelOverlayCommand = new RelayCommand(_ =>
         {
-            if (_isFlashing) CancelFlash(); // MK-04: Esc/«Отмена» во время заливки = отмена заливки
+            if (_isFlashing) CancelFlash();
             else Overlay = OverlayKind.None;
         }, _ => _overlay != OverlayKind.None);
         SaveAndFlashCommand = new RelayCommand(_ => PrepareSaveAndFlash(), _ => _current is not null && !_isFlashing);
@@ -259,7 +259,7 @@ public sealed class MainViewModel : ObservableObject
 
         ReloadProjectsList();
         RefreshDevices();
-        InitZoom(); // MK-29: масштаб из настроек (не из проекта)
+        InitZoom();
 
         // открываем последний проект (иначе первый)
         var last = _storage.Settings.LastProject;
@@ -328,30 +328,30 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _selectedDevice, value)) return;
-            _observer.InvalidateDeviceCache(); // выбрано другое устройство → перепроверить фильтр VID (MK-01)
+            _observer.InvalidateDeviceCache(); // выбрано другое устройство → перепроверить фильтр VID
             if (value is not null)
             {
                 _device.SelectDevice(value.Path);
-                // MK-16: выбор переживает перезапуск
+
                 if (!string.Equals(_storage.Settings.SelectedDevicePath, value.Path, StringComparison.OrdinalIgnoreCase))
                 {
                     _storage.Settings.SelectedDevicePath = value.Path;
                     _storage.SaveSettings();
                 }
             }
-            RecalcPassport(); // MK-16: индикация несовпадения привязки
+            RecalcPassport();
         }
     }
 
     private void RefreshDevices()
     {
-        _observer.InvalidateDeviceCache(); // список устройств обновился → кэш Raw Input мог устареть (MK-01)
+        _observer.InvalidateDeviceCache(); // список устройств обновился → кэш Raw Input мог устареть
         var list = _device.GetCandidates();
         Devices.Clear();
         foreach (var d in list) Devices.Add(d);
 
-        ApplyDeviceSelection(list); // MK-16: привязка проекта → сохранённый путь → текущий → первый
-        RecalcPassport(); // MK-16: привязка могла «найтись»
+        ApplyDeviceSelection(list);
+        RecalcPassport();
 
         StatusLine = list.Count > 0
             ? $"Найдено устройств: {list.Count}"
@@ -360,7 +360,7 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>
     /// Выбрать устройство: приоритет — привязка текущего проекта (Serial) →
-    /// сохранённый путь (MK-16) → текущий выбор → первый доступный.
+    /// сохранённый путь → текущий выбор → первый доступный.
     /// </summary>
     private void ApplyDeviceSelection(List<DeviceService.DeviceCandidate>? list = null)
     {
@@ -390,20 +390,20 @@ public sealed class MainViewModel : ObservableObject
     public List<DeviceTemplate> NewTemplates
         => _newTemplates ??= new List<DeviceTemplate> { _noTemplate }.Concat(_templates).ToList();
 
-    /// <summary>Перечитать шаблоны после редактора (MK-15): сбросить кэш и обновить список.</summary>
+    /// <summary>Перечитать шаблоны после редактора: сбросить кэш и обновить список.</summary>
     public void ReloadTemplates()
     {
         _templates.Clear();
         _templates.AddRange(_storage.LoadTemplates());
         _newTemplates = null;
         Raise(nameof(NewTemplates));
-        // MK-37.5: текущее поле/палитра могли ссылаться на изменённые ControlDef
+
         if (_current is not null)
         {
             RebuildField();
             UpdateVisuals();
         }
-        RecalcPassport(); // MK-21: имена шаблонов могли измениться
+        RecalcPassport();
     }
 
     private ProjectItemVM? _selectedProjectItem;
@@ -431,7 +431,7 @@ public sealed class MainViewModel : ObservableObject
     public int GridCols => _current?.GridCols ?? 4;
     public int GridRows => _current?.GridRows ?? 4;
 
-    // ---------- MK-29: масштаб — чисто визуальный, проект не меняется ----------
+    //
 
     /// <summary>Уровни масштаба (тики ползунка 0–7).</summary>
     public static readonly double[] ZoomLevels = { 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 3.0 };
@@ -550,8 +550,8 @@ public sealed class MainViewModel : ObservableObject
         RebuildField();
         Raise(nameof(IsProjectLoaded));
         Raise(nameof(CurrentProjectName));
-        ApplyDeviceSelection(); // MK-16: применить привязку проекта (Serial)
-        RecalcPassport(); // MK-21
+        ApplyDeviceSelection();
+        RecalcPassport();
         StatusLine = draft is not null
             ? $"Проект «{name}» загружен (есть несохранённые изменения)"
             : $"Проект «{name}» загружен";
@@ -606,7 +606,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     // ---------- Паспорт проекта (левая колонка) ----------
-    // Расчёт — PassportService (MK-21); здесь только кэш + Raise.
+    // Расчёт — PassportService; здесь только кэш + Raise.
 
     private PassportData _passport = PassportService.Compute(null, Array.Empty<DeviceTemplate>(), null, 0);
 
@@ -628,7 +628,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(PassportSnapshots));
     }
 
-    // PassportTemplateName объявлен рядом с DirtyBadgeText (перевод через T — MK-08)
+    // PassportTemplateName объявлен рядом с DirtyBadgeText (перевод через T)
 
     public int PassportTotal => _passport.Total;
 
@@ -646,7 +646,7 @@ public sealed class MainViewModel : ObservableObject
 
     public string PassportBinding => _passport.Binding;
 
-    /// <summary>Привязать текущий проект к выбранному устройству (MK-16).</summary>
+    /// <summary>Привязать текущий проект к выбранному устройству.</summary>
     public void BindToSelectedDevice()
     {
         if (_current is null || _selectedDevice is null) return;
@@ -656,7 +656,7 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"Проект привязан к «{_selectedDevice.Label}»";
     }
 
-    /// <summary>Снять привязку по серийнику (остаётся VID:PID) (MK-16).</summary>
+    /// <summary>Снять привязку по серийнику (остаётся VID:PID).</summary>
     public void UnbindDevice()
     {
         if (_current is null || _current.Binding.Serial is null) return;
@@ -724,12 +724,12 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Триггеры выбранного элемента для панели «НАЗНАЧЕНИЕ» (MK-12):
+    /// Триггеры выбранного элемента для панели «НАЗНАЧЕНИЕ»:
     /// 3 строки ●/↺/↻ с назначенными действиями; null — ничего не выбрано.
     /// </summary>
     public IReadOnlyList<TriggerItemVM>? SelectedTriggers => _selectedField?.Triggers;
 
-    /// <summary>Id выбранного триггера (подсветка активной строки панели, MK-12).</summary>
+    /// <summary>Id выбранного триггера (подсветка активной строки панели, ).</summary>
     public string? SelectedTriggerId => _selectedTrigger?.TriggerId;
 
     /// <summary>Ctrl+клик — множественный выбор (для группового удаления).</summary>
@@ -848,7 +848,7 @@ public sealed class MainViewModel : ObservableObject
     private void SendLed(int mode)
     {
         if (_current is null) return;
-        if (_isFlashing) { StatusLine = "Идёт заливка — LED-команда не отправлена"; return; } // MK-02
+        if (_isFlashing) { StatusLine = "Идёт заливка — LED-команда не отправлена"; return; }
         if (!_device.IsConnected) { StatusLine = "Нет подключения — LED-команда не отправлена"; return; }
         var outcome = _flash.SendLed(_currentLayer, mode);
         foreach (var l in outcome.Lines) _storage.Log(l);
@@ -858,7 +858,7 @@ public sealed class MainViewModel : ObservableObject
     // ---------- Наблюдатель (сверка «что залито») ----------
 
     public string ObservedLine => _lastObsLabel is null && _observedLine == "Ожидание действий с устройства…"
-        ? LangService.T("Ожидание действий с устройства…") // MK-41
+        ? LangService.T("Ожидание действий с устройства…")
         : _observedLine;
 
     public string ObservedVerdict
@@ -879,7 +879,7 @@ public sealed class MainViewModel : ObservableObject
                                     || sel.Mouse.Replace("-", "").Contains(_lastObsCode?.Replace("-", "") ?? "!", StringComparison.OrdinalIgnoreCase),
                 _ => false,
             };
-            // MK-41: шаблон-перевод + отдельное действие
+
             return match ? LangService.T("✓ совпадает с назначением")
                 : string.Format(LangService.T("✗ в проекте: {0}"), sel.Display());
         }
@@ -890,7 +890,7 @@ public sealed class MainViewModel : ObservableObject
         _lastObsCat = cat;
         _lastObsCode = code;
         _lastObsLabel = label;
-        // MK-41: формат через шаблон-перевод (иначе интерполяция не переводится)
+
         string catRu = cat switch { "media" => "Медиа", "key" => "Клавиша", "mouse" => "Мышь", _ => cat };
         _observedLine = string.Format(LangService.T("{0}: {1} ({2})"),
             LangService.T(catRu), label, code);
@@ -1015,7 +1015,7 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
-            var slots = SlotAllocator.NextEncoderSlots(_current.Controls); // MK-06: первый свободный блок 13+3k
+            var slots = SlotAllocator.NextEncoderSlots(_current.Controls);
             var ctrl = new ProjectControl
             {
                 Id = "me" + Guid.NewGuid().ToString("N")[..8],
@@ -1121,14 +1121,14 @@ public sealed class MainViewModel : ObservableObject
                 ctrl = CloneControl(src);
                 if (src.Kind == ControlKind.Button)
                 {
-                    int slot = SlotAllocator.NextButtonSlot(_current.Controls); // MK-06
+                    int slot = SlotAllocator.NextButtonSlot(_current.Controls);
                     ctrl.Id = "mb" + Guid.NewGuid().ToString("N")[..8];
                     ctrl.Label = $"Кнопка {slot}";
                     ctrl.Slots = new int?[] { slot };
                 }
                 else
                 {
-                    var slots = SlotAllocator.NextEncoderSlots(_current.Controls); // MK-06
+                    var slots = SlotAllocator.NextEncoderSlots(_current.Controls);
                     ctrl.Id = "me" + Guid.NewGuid().ToString("N")[..8];
                     ctrl.Label = $"Крутилка {slots[0] - 12}";
                     ctrl.Slots = slots.Select(s => (int?)s).ToArray();
@@ -1141,7 +1141,7 @@ public sealed class MainViewModel : ObservableObject
                 ctrl = CloneControl(src);
             }
 
-            var free = FindFreeCell(); // MK-06: null = места нет
+            var free = FindFreeCell();
             if (free is null) { skipped++; continue; }
             (ctrl.Col, ctrl.Row) = free.Value;
             _current.Controls.Add(ctrl);
@@ -1214,7 +1214,7 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = $"{ctrl.Label} → ячейка {col + 1}×{row + 1}";
     }
 
-    /// <summary>Первая свободная ячейка или null (MK-06: места нет — отказ, не дубль).</summary>
+    /// <summary>Первая свободная ячейка или null.</summary>
     private (int Col, int Row)? FindFreeCell()
         => _current is null ? null : GridAllocator.FindFreeCell(_current.Controls, GridCols, GridRows);
 
@@ -1272,7 +1272,7 @@ public sealed class MainViewModel : ObservableObject
                     }
             if (!placed)
             {
-                // MK-06: поле физически переполнено — дубль не развести, честно логируем
+
                 taken.Add((c.Col, c.Row));
                 _storage.Log($"EnsureNoOverlaps: нет свободной ячейки для «{c.Label}» ({_current.Controls.Count} элементов на {cols}×{rows}) — увеличьте сетку");
             }
@@ -1326,11 +1326,11 @@ public sealed class MainViewModel : ObservableObject
         if (_current is null) return;
         if (_lastState.Length > 0)
         {
-            _history.Record(_lastState); // MK-07: лимит внутри UndoHistory
+            _history.Record(_lastState);
         }
         _lastState = _storage.SerializeProject(_current);
         IsDirty = true;
-        _storage.SaveDraft(_current); // MK-07: запись отложенная (debounce в Storage)
+        _storage.SaveDraft(_current);
         UpdateVisuals();
         RelayCommand.InvalidateRequerySuggested();
     }
@@ -1361,7 +1361,6 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>Шаг 2 — непосредственная заливка (после подтверждения плана).
-    /// MK-04: управляемая операция — прогресс в оверлее, отмена, ошибки в лог/статус,
     /// полное поглощение исключений (нет unobserved task), защита от повторного запуска.</summary>
     private async Task ExecuteFlashAsync()
     {
@@ -1370,7 +1369,7 @@ public sealed class MainViewModel : ObservableObject
         _flashCts = new CancellationTokenSource();
         _flashDone = 0;
         _flashTotal = 0;
-        _device.SetBusy(true); // MK-02: UI-Tick не трогает устройство во время заливки
+        _device.SetBusy(true);
         Raise(nameof(OverlayPrimaryText));  // кнопка оверлея → «Отмена»
         Raise(nameof(OverlayFlashText));    // показать строку прогресса
         RelayCommand.InvalidateRequerySuggested();
@@ -1384,14 +1383,14 @@ public sealed class MainViewModel : ObservableObject
                 _flashDone = d;
                 _flashTotal = t;
                 Raise(nameof(OverlayFlashText));
-                StatusLine = string.Format(LangService.T("Заливка… {0}/{1}"), d, t); // MK-41
+                StatusLine = string.Format(LangService.T("Заливка… {0}/{1}"), d, t);
             }), ct), ct);
 
             foreach (var line in outcome.Lines) _storage.Log(line);
             if (outcome.Success)
             {
                 _storage.SaveFlashSnapshot(project);
-                RecalcPassport(); // MK-21: +1 снапшот
+                RecalcPassport();
             }
             string last = outcome.Lines.Count > 0 ? outcome.Lines[^1] : "нет событий";
             StatusLine = outcome.Success
@@ -1455,7 +1454,7 @@ public sealed class MainViewModel : ObservableObject
         _snapshotItems.Clear();
         foreach (var s in _storage.ListSnapshots(_current.Name))
         {
-            // MK-18: дата + устройство + хэш содержимого
+
             string meta = string.Join(" · ", new[] { s.Device, s.Hash }.Where(x => x.Length > 0));
             _snapshotItems.Add(new SnapshotItemVM
             {
@@ -1477,10 +1476,10 @@ public sealed class MainViewModel : ObservableObject
         _selectedField = null;
         _selectedTrigger = null;
         _extraSelected.Clear();
-        _history.Clear(); // MK-35: снапшот — новый документ, история не смешивается
+        _history.Clear();
         RebuildField();
-        ApplyDeviceSelection(); // MK-35: применить привязку снапшота (Serial)
-        RecalcPassport();       // MK-35: паспорт по снапшоту
+        ApplyDeviceSelection();
+        RecalcPassport();
         Overlay = OverlayKind.None;
         RelayCommand.InvalidateRequerySuggested();
         StatusLine = $"Снапшот загружен ({snap.Controls.Count} элементов) — проверьте и залейте";
@@ -1542,7 +1541,7 @@ public sealed class MainViewModel : ObservableObject
     public bool ShowHistory => _overlay == OverlayKind.History;
     public bool ShowDangerButton => _overlay is OverlayKind.Delete or OverlayKind.Close;
 
-    // Оверлеи: тексты переводятся через T() (MK-08 — раньше возвращали русский напрямую)
+    // Оверлеи: тексты переводятся через T()
 
     public string OverlayTitle => LangService.T(_overlay switch
     {
@@ -1557,7 +1556,7 @@ public sealed class MainViewModel : ObservableObject
     public string OverlayPrimaryText => LangService.T(_overlay switch
     {
         OverlayKind.Close => "Сохранить и выйти",
-        OverlayKind.FlashConfirm => _isFlashing ? "Отмена" : "Залить", // MK-04
+        OverlayKind.FlashConfirm => _isFlashing ? "Отмена" : "Залить",
         OverlayKind.History => "Закрыть",
         _ => "Создать",
     });
@@ -1566,7 +1565,7 @@ public sealed class MainViewModel : ObservableObject
     public string OverlayDeleteText => LangService.T($"Удалить проект «{_overlayProjectName}»? Это действие нельзя отменить.");
     public string OverlayCloseText => LangService.T($"В проекте «{_current?.Name}» есть несохранённые изменения. Черновик автосохранён.");
     public string OverlayFlashText => _isFlashing
-        ? string.Format(LangService.T("Заливка… {0}/{1}"), _flashDone, _flashTotal) + "\n\n" // MK-41
+        ? string.Format(LangService.T("Заливка… {0}/{1}"), _flashDone, _flashTotal) + "\n\n"
           + string.Join(Environment.NewLine, _flashPlan)
         : string.Join(Environment.NewLine, _flashPlan);
 
@@ -1604,7 +1603,7 @@ public sealed class MainViewModel : ObservableObject
             case OverlayKind.Create: CreateProject(); break;
             case OverlayKind.Close: SaveAndClose(); break;
             case OverlayKind.FlashConfirm:
-                // MK-04: оверлей НЕ закрываем до завершения — он показывает прогресс;
+
                 // повторный клик при идущей заливке = отмена
                 if (_isFlashing) CancelFlash();
                 else _ = ExecuteFlashAsync();
@@ -1728,7 +1727,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool TryClose()
     {
-        if (_isFlashing) // MK-04: окно не закрывается молча во время заливки
+        if (_isFlashing)
         {
             StatusLine = "Идёт заливка — дождитесь завершения или нажмите «Отмена»";
             return false;
@@ -1760,7 +1759,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void ApplyDeviceText()
     {
-        // MK-10: имя устройства — только в списке (комбо); статус — без имени
+
         _deviceTextRaw = _deviceOk ? "Подключено" : "Устройство не подключено";
         DeviceText = LangService.T(_deviceTextRaw);
     }
@@ -1845,14 +1844,14 @@ public sealed class MainViewModel : ObservableObject
         StatusLine = _statusRaw;
         ApplyDeviceText();
         Raise(nameof(LangButtonText));
-        Raise(nameof(DirtyBadgeText)); // MK-08: бейдж тоже переводится
+        Raise(nameof(DirtyBadgeText));
         Raise(nameof(OverlayTitle));
         Raise(nameof(OverlayPrimaryText));
         Raise(nameof(OverlayDangerText));
         Raise(nameof(OverlayDeleteText));
         Raise(nameof(OverlayCloseText));
         Raise(nameof(OverlayFlashText));
-        RecalcPassport(); // MK-21: «Без шаблона» и имена шаблонов
+        RecalcPassport();
         UpdateVisuals();
     }
 
@@ -1890,7 +1889,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (_selectedField is null || _selectedTrigger is null)
                 return LangService.T("Выберите кнопку в поле слева");
-            // MK-41: собираем из переведённых частей (интерполяция до T не переводится)
+
             return $"{LangService.T(_selectedField.Model.Label)} · {LangService.T(_selectedTrigger.Title)} · {LangService.T($"слой {_currentLayer}")}";
         }
     }
@@ -1931,7 +1930,7 @@ public sealed class MainViewModel : ObservableObject
 
         Raise(nameof(SelectedInfoText));
         Raise(nameof(SelectedActionText));
-        Raise(nameof(SelectedTriggers)); // MK-12: панель строк-триггеров
+        Raise(nameof(SelectedTriggers));
         Raise(nameof(SelectedTriggerId));
         Raise(nameof(IsLayer1)); Raise(nameof(IsLayer2)); Raise(nameof(IsLayer3));
         Raise(nameof(IsProjectLoaded));
@@ -1940,7 +1939,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(GridCols)); Raise(nameof(GridRows));
         Raise(nameof(SelectedGridPreset));
         Raise(nameof(GridPresetIndex));
-        RecalcPassport(); // MK-21: расчёт в PassportService
+        RecalcPassport();
 
         Raise(nameof(ObservedVerdict));
     }

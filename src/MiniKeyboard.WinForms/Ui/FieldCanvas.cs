@@ -26,7 +26,7 @@ public sealed class FieldCanvas : Panel
     private bool _marquee;
     private Point _marqueeStart;
 
-    // тултип карточки: полная раскладка триггеров, когда текст обрезан (MK-09.2)
+    // тултип карточки: полная раскладка триггеров, когда текст обрезан
     private readonly ToolTip _tip = new();
     private int _tipIndex = -1;
 
@@ -47,7 +47,7 @@ public sealed class FieldCanvas : Panel
         _tip.Active = true;
         Disposed += (_, _) => _tip.Dispose();
 
-        // MK-29: размер сетки проекта — отдельно от масштаба (контекстное меню поля)
+
         BuildGridMenu();
     }
 
@@ -55,7 +55,7 @@ public sealed class FieldCanvas : Panel
     {
         var menu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
 
-        // MK-13: буфер обмена поля
+
         var miCut = new ToolStripMenuItem(LangService.T("Вырезать"));    miCut.ShortcutKeyDisplayString = "Ctrl+X";
         var miCopy = new ToolStripMenuItem(LangService.T("Копировать")); miCopy.ShortcutKeyDisplayString = "Ctrl+C";
         var miPaste = new ToolStripMenuItem(LangService.T("Вставить"));  miPaste.ShortcutKeyDisplayString = "Ctrl+V";
@@ -82,7 +82,7 @@ public sealed class FieldCanvas : Panel
             e.Cancel = false;
         };
 
-        // размер сетки (MK-29) — отдельный раздел
+        // размер сетки — отдельный раздел
         menu.Items.Add(new ToolStripSeparator());
         var sizeHeader = new ToolStripMenuItem(LangService.T("Размер сетки")) { Enabled = false };
         menu.Items.Add(sizeHeader);
@@ -128,14 +128,14 @@ public sealed class FieldCanvas : Panel
     {
         if (e.PropertyName is nameof(MainViewModel.GridCols) or nameof(MainViewModel.GridRows) or
             nameof(MainViewModel.CurrentLayer) or nameof(MainViewModel.IsProjectLoaded) or
-            nameof(MainViewModel.FieldZoom)) // MK-29: масштаб изменился — пересчитать клетку
+            nameof(MainViewModel.FieldZoom))
         {
             UpdateScroll();
             Invalidate();
         }
         else if (e.PropertyName is nameof(MainViewModel.SelectedInfoText) or
                  nameof(MainViewModel.SelectedActionText) or
-                 nameof(MainViewModel.SelectedTriggerId)) // MK-12
+                 nameof(MainViewModel.SelectedTriggerId))
         {
             Invalidate(); // перерисовать действие в карточке
         }
@@ -143,7 +143,7 @@ public sealed class FieldCanvas : Panel
 
     // ================= Геометрия =================
 
-    /// <summary>Размер ячейки: вписывается в вьюпорт, но не меньше MinCell (дальше скролл); × масштаб (MK-29).</summary>
+    /// <summary>Размер ячейки: вписывается в вьюпорт, но не меньше MinCell (дальше скролл); × масштаб.</summary>
     private void RecalcCell()
     {
         int cols = Math.Max(1, _vm.GridCols), rows = Math.Max(1, _vm.GridRows);
@@ -214,7 +214,7 @@ public sealed class FieldCanvas : Panel
             }
         }
 
-        // пустая подсказка (MK-41: через T)
+        // пустая подсказка
         if (_vm.Field.Count == 0)
         {
             var hint = LangService.T("Пусто. Перетащите элементы из палитры слева (или дважды щёлкните)");
@@ -285,7 +285,7 @@ public sealed class FieldCanvas : Panel
         int innerW = r.Width - 16;
         if (innerW < 20) return; // ячейка мельче — контент не рисуем
 
-        // имя (MK-41: префикс — символ, переводится только Label)
+        // имя
         string name = (item.IsEncoder ? "◎ " : "") + LangService.T(item.Model.Label);
         var nameRect = new Rectangle(x, y, Math.Max(0, innerW - 26), 16);
         TextRenderer.DrawText(g, name, Font, nameRect, text,
@@ -304,7 +304,7 @@ public sealed class FieldCanvas : Panel
         y += 15;
 
         // триггеры: в узкой карточке (4×4 и мельче) — только иконка ●/↺/↻,
-        // больше места под действие (MK-09.2)
+        // больше места под действие
         bool compact = innerW < 150;
         int titleW = compact ? 18 : Math.Min(70, innerW / 2);
         var trigFont = new Font(Font.FontFamily, 9f);
@@ -483,10 +483,10 @@ public sealed class FieldCanvas : Panel
         // подсветка ✕ под курсором
         if (_vm.Field.Count > 0) Invalidate();
 
-        UpdateCardTip(e.Location); // MK-09.2: полная раскладка карточки по наведению
+        UpdateCardTip(e.Location);
     }
 
-    /// <summary>Тултип карточки: имя, слоты и все действия триггеров целиком (MK-09.2).</summary>
+    /// <summary>Тултип карточки: имя, слоты и все действия триггеров целиком.</summary>
     private void UpdateCardTip(Point p)
     {
         int idx = -1;
@@ -555,7 +555,7 @@ public sealed class FieldCanvas : Panel
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
-        // колесо меняет МАСШТАБ (не размер сетки — MK-29), не скроллит (скролл — полосами/панорамой)
+        // колесо меняет МАСШТАБ (не размер сетки), не скроллит (скролл — полосами/панорамой)
         int step = e.Delta > 0 ? 1 : -1;
         _vm.ZoomIndex = Math.Clamp(_vm.ZoomIndex + step, 0, 7);
         Invalidate();

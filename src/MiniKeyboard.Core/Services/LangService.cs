@@ -4,11 +4,11 @@ using System.Text.Json.Serialization;
 namespace MiniKeyboard.Services;
 
 /// <summary>
-/// Языки: файлы переводов в папке <b>lang</b> рядом с exe (MK-42):
+/// Языки: файлы переводов в папке <b>lang</b> рядом с exe:
 /// lang/*.json = { "name", "strings": {ru→lokal} }.
 /// Источник строк — русский (коды в коде = RU); другие языки переводят по словарю,
 /// при отсутствии перевода возвращается оригинал. Выбранный язык — settings.json;
-/// если файла языка нет → запуск на английском (MK-42.6).
+/// если файла языка нет → запуск на английском.
 /// Смена языка → событие <see cref="Changed"/>.
 /// </summary>
 public static class LangService
@@ -30,12 +30,12 @@ public static class LangService
     /// <summary>Код текущего языка ("ru", "en", …).</summary>
     public static string Current { get; private set; } = "ru";
 
-    /// <summary>Английский — только код en (раньше любое не-ru считалось английским — MK-08).</summary>
+    /// <summary>Английский — только код en (раньше любое не-ru считалось английским).</summary>
     public static bool IsEnglish => string.Equals(Current, "en", StringComparison.OrdinalIgnoreCase);
 
     public static event Action? Changed;
 
-    // кэш regex для шаблонов с плейсхолдерами (MK-08: не строить regex на каждый вызов T)
+    // кэш regex для шаблонов с плейсхолдерами
     private static readonly Dictionary<string, System.Text.RegularExpressions.Regex> _patternCache = new();
     private static readonly object _patternLock = new();
 
@@ -47,7 +47,7 @@ public static class LangService
     }
 
     /// <summary>
-    /// Текущий язык: settings.Language, если его файл есть в lang/; иначе — en (MK-42.6).
+    /// Текущий язык: settings.Language, если его файл есть в lang/; иначе — en.
     /// Настройка не перезаписывается — файл может появиться позже.
     /// </summary>
     private static string ResolveCurrentLanguage()
@@ -58,11 +58,11 @@ public static class LangService
         {
             if (_all.ContainsKey(wanted)) return wanted;
         }
-        Storage.Log($"Языковой файл «{wanted}» не найден — запуск на английском (MK-42)");
+        Storage.Log($"Языковой файл «{wanted}» не найден — запуск на английском");
         return "en";
     }
 
-    /// <summary>Папка языков: lang/ рядом с exe (MK-42). Нет прав на запись → %APPDATA%.</summary>
+    /// <summary>Папка языков: lang/ рядом с exe. Нет прав на запись → %APPDATA%.</summary>
     private static string Dir
     {
         get
@@ -75,7 +75,7 @@ public static class LangService
             }
             catch (Exception ex)
             {
-                // Program Files и т.п. — fallback в профиль (MK-42.7)
+                // Program Files и т.п. — fallback в профиль
                 Storage.Log($"Папка lang недоступна ({ex.Message}) — использую %APPDATA%\\MiniKeyboard\\langs");
                 var appData = Path.Combine(Storage.Root, "langs");
                 Directory.CreateDirectory(appData);
@@ -88,7 +88,7 @@ public static class LangService
     {
         var dir = Dir;
 
-        // MK-42.3: миграция из старого места (%APPDATA%\langs), если там были файлы,
+
         // а в новой папке ещё ничего нет
         try
         {
@@ -136,7 +136,7 @@ public static class LangService
         }
         else
         {
-            // en.json создать не удалось (нет прав) — английский всё равно работает из BuiltinEn (MK-42.6)
+            // en.json создать не удалось (нет прав) — английский всё равно работает из BuiltinEn
             found["en"] = new Dictionary<string, string>(BuiltinEn);
         }
 
@@ -147,7 +147,7 @@ public static class LangService
         }
         lock (_patternLock) _patternCache.Clear(); // словари обновились — кэш шаблонов устарел
 
-        // MK-08/MK-42: файл на диске дополняем, чтобы en.json всегда совпадал с BuiltinEn
+
         if (enMerged && found.ContainsKey("en"))
             WriteLangFile(dir, "en", "English", en!);
 
@@ -207,13 +207,13 @@ public static class LangService
         return text;
     }
 
-    /// <summary>Regex шаблона с плейсхолдерами — строится один раз на ключ (MK-08).</summary>
+    /// <summary>Regex шаблона с плейсхолдерами — строится один раз на ключ.</summary>
     private static System.Text.RegularExpressions.Regex Pattern(string key)
     {
         lock (_patternLock)
         {
             if (_patternCache.TryGetValue(key, out var rx)) return rx;
-            // MK-30: Regex.Escape НЕ экранирует '}', поэтому "{0}" даёт "\{0}",
+
             // а не "\{0\}" — старая замена не срабатывала и regex искал литерал "{0}".
             var pattern = "^" + System.Text.RegularExpressions.Regex.Escape(key)
                 .Replace(@"\{0}", "(.*?)").Replace(@"\{1}", "(.*?)") + "$";
@@ -224,7 +224,7 @@ public static class LangService
         }
     }
 
-    /// <summary>Перевод многострочного текста (построчно; учитывает \r\n — MK-30.3).</summary>
+    /// <summary>Перевод многострочного текста (построчно; учитывает \r\n.3).</summary>
     public static string TMulti(string text)
     {
         if (string.Equals(Current, "ru", StringComparison.OrdinalIgnoreCase)) return text;
@@ -383,10 +383,10 @@ public static class LangService
         ["● Нажатие"] = "● Press",
         ["↺ Против часовой"] = "↺ Counter-clockwise",
         ["↻ По часовой"] = "↻ Clockwise",
-        // план заливки (MK-41)
+        // план заливки
         ["L{0} · {1} · {2} → {3}"] = "L{0} · {1} · {2} → {3}",
         ["L{0} · {1} · {2} → {3}  [{4} отч.]"] = "L{0} · {1} · {2} → {3}  [{4} rep.]",
-        // медиа/мышь (MK-41: источник — русский в Protocol.cs)
+        // медиа/мышь
         ["Воспроизведение/Пауза"] = "Play/Pause",
         ["Предыдущий трек"] = "Prev track",
         ["Следующий трек"] = "Next track",
@@ -404,14 +404,14 @@ public static class LangService
         ["Shift + колесо мыши вниз"] = "Shift + mouse wheel down",
         ["Alt + колесо мыши вверх"] = "Alt + mouse wheel up",
         ["Alt + колесо мыши вниз"] = "Alt + mouse wheel down",
-        // сверка (MK-41)
+        // сверка
         ["{0}: {1} ({2})"] = "{0}: {1} ({2})",
         ["Заливка… {0}/{1}"] = "Flashing… {0}/{1}",
         ["Ожидание действий с устройства…"] = "Waiting for device actions…",
         ["— в проекте не назначено"] = "— not assigned in the project",
         ["✓ совпадает с назначением"] = "✓ matches the assignment",
         ["✗ в проекте: {0}"] = "✗ in project: {0}",
-        // прочие сырые строки (MK-31)
+        // прочие сырые строки
         ["Масштаб:"] = "Scale:",
         ["⚠ другое устройство"] = "⚠ different device",
         ["Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю"]

@@ -3,7 +3,7 @@ using MiniKeyboard.Models;
 
 namespace MiniKeyboard.Abstractions;
 
-/// <summary>Заливка раскладки на устройство (MK-22).</summary>
+/// <summary>Заливка раскладки на устройство.</summary>
 public interface IFlashService
 {
     FlashOutcome Flash(Project project, Action<int, int>? onProgress = null, CancellationToken ct = default);

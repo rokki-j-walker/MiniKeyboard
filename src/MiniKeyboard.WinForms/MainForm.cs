@@ -79,7 +79,7 @@ public partial class MainForm : Form
     private Label _assignInfo = null!;
     private Label _assignAction = null!;
     private FlatButton _btnClearAction = null!;
-    private Panel[] _trigRows = Array.Empty<Panel>();       // MK-12: строки-триггеры ●/↺/↻
+    private Panel[] _trigRows = Array.Empty<Panel>();
     private Label[] _trigTitles = Array.Empty<Label>();
     private Label[] _trigActions = Array.Empty<Label>();
     private Label _obsTitle = null!;
@@ -108,7 +108,7 @@ public partial class MainForm : Form
     // шрифты (общие, освобождаются при закрытии)
     private readonly Font _fontTitle = new("Segoe UI", 13.5f, FontStyle.Bold);
     private readonly Font _fontSection = new("Segoe UI", 11.25f, FontStyle.Bold);
-    private readonly Font _fontCaption = new("Segoe UI", 9f); // MK-13: было 8.25 — мелкий текст
+    private readonly Font _fontCaption = new("Segoe UI", 9f);
 
     private readonly List<(Control Ctrl, string? Back, string? Fore)> _themed = new();
     private readonly List<(Button Btn, ICommand Cmd)> _bindings = new();
@@ -205,7 +205,7 @@ public partial class MainForm : Form
             Font = Font,
             DisplayMember = "Label",
             DrawMode = DrawMode.OwnerDrawFixed, // тёмная отрисовка списка
-            AccessibleName = "Устройство", // MK-14: UIA
+            AccessibleName = "Устройство",
         };
         _deviceCombo.DrawItem += (_, e) =>
         {
@@ -245,14 +245,14 @@ public partial class MainForm : Form
         {
             Text = _vm.DeviceText,
             AutoSize = false,
-            Width = 160, // MK-10: только статус («Подключено»/«Не подключено»), без имени
+            Width = 160,
             AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = _themeUi.Get("B.Text"),
             BackColor = Color.Transparent,
             Font = Font,
         };
-        TT(_deviceCombo, "Устройство (полное имя — в списке)"); // MK-10
+        TT(_deviceCombo, "Устройство (полное имя — в списке)");
 
         // язык — выпадающий список (в будущем можно добавить больше языков в langs/*.json)
         _langCombo = new ComboBox
@@ -266,7 +266,7 @@ public partial class MainForm : Form
             Font = Font,
             DisplayMember = "Name",
             DrawMode = DrawMode.OwnerDrawFixed,
-            AccessibleName = "Язык интерфейса", // MK-14: UIA
+            AccessibleName = "Язык интерфейса",
         };
         _langCombo.DrawItem += (_, e) =>
         {
@@ -345,7 +345,7 @@ public partial class MainForm : Form
         TT(_btnDelProj, "Удалить выбранный проект");
 
         _projectsList = new ProjectsList();
-        _projectsList.AccessibleName = "Список проектов"; // MK-14: UIA-имя
+        _projectsList.AccessibleName = "Список проектов";
         _projectsList.SelectedIndexChanged += (_, _) =>
         {
             if (_syncing) return;
@@ -386,7 +386,7 @@ public partial class MainForm : Form
             _ppValues.Add(val);
         }
 
-        // MK-16: привязка проекта к устройству — контекстное меню по строке «Привязка»
+
         var bindMenu = new ContextMenuStrip { BackColor = Color.FromArgb(14, 22, 40), ForeColor = Color.FromArgb(230, 237, 247) };
         var miBind = new ToolStripMenuItem(LangService.T("Привязать к выбранному устройству"));
         miBind.Click += (_, _) => _vm.BindToSelectedDevice();
@@ -457,7 +457,7 @@ public partial class MainForm : Form
 
     /// <summary>
     /// Заголовок секции в узкой колонке: если не влезает — ellipsis + тултип
-    /// с полным текстом (MK-09.4). Работает и после смены языка.
+    /// с полным текстом. Работает и после смены языка.
     /// </summary>
     private void FitSectionLabel(Label lbl, int w)
     {
@@ -500,7 +500,7 @@ public partial class MainForm : Form
         {
             int layer = i + 1;
             var chip = new ChipButton { Width = 76, Height = 28, Font = Font };
-            T(chip, $"Слой {layer}"); // MK-08: «Слой 1» / «Layer 1» — через словарь
+            T(chip, $"Слой {layer}");
             chip.Click += (_, _) =>
             {
                 if (_vm.SetLayerCommand.CanExecute(layer)) _vm.SetLayerCommand.Execute(layer);
@@ -525,14 +525,14 @@ public partial class MainForm : Form
 
         _center.Controls.AddRange(new Control[] { _lblLayer, _btnClearLayer, _dirtyBadge });
 
-        // ---- строка масштаба (MK-29: ползунок = зум, не размер сетки) ----
+        // ---- строка масштаба ----
         _lblGrid = MakeSectionLabel("Масштаб:");
         _lblGrid.Font = Font;
         _gridSlider = new FlatSlider { Width = 240 };
         TT(_gridSlider, "Масштаб отображения — раскладку не меняет. Размер сетки — правый клик по полю");
         _gridSlider.ValueChanged += () =>
         {
-            // MK-29: ползунок = масштаб отображения (проект не меняется)
+
             _syncing = true;
             try { _vm.ZoomIndex = _gridSlider.Value; }
             finally { _syncing = false; }
@@ -551,7 +551,7 @@ public partial class MainForm : Form
 
         // ---- поле ----
         _field = new FieldCanvas(_vm);
-        _field.AccessibleName = "Поле раскладки"; // MK-14: UIA
+        _field.AccessibleName = "Поле раскладки";
         _center.Controls.Add(_field);
 
         SyncLayerChips();
@@ -570,9 +570,9 @@ public partial class MainForm : Form
         finally { _syncing = false; }
     }
 
-    private bool _badgeCompact; // MK-09.6: узкая строка → бейдж без текста
+    private bool _badgeCompact;
 
-    /// <summary>Клик по строке-триггеру → выбор триггера (MK-12).</summary>
+    /// <summary>Клик по строке-триггеру → выбор триггера.</summary>
     private void SelectTriggerRow(int idx)
     {
         var trgs = _vm.SelectedTriggers;
@@ -580,7 +580,7 @@ public partial class MainForm : Form
         _vm.SelectTrigger(trgs[idx]);
     }
 
-    /// <summary>Обновить панель строк-триггеров: видимость, подписи, подсветка, цвет действия (MK-12).</summary>
+    /// <summary>Обновить панель строк-триггеров: видимость, подписи, подсветка, цвет действия.</summary>
     private void UpdateTriggerRows()
     {
         var trgs = _vm.SelectedTriggers;
@@ -604,7 +604,7 @@ public partial class MainForm : Form
         }
     }
 
-    /// <summary>Бейдж «есть изменения»: полный текст, либо «●» при нехватке места (MK-09.6).</summary>
+    /// <summary>Бейдж «есть изменения»: полный текст, либо «●» при нехватке места.</summary>
     private void UpdateDirtyBadge(bool compact)
     {
         _badgeCompact = compact;
@@ -641,7 +641,7 @@ public partial class MainForm : Form
         T(_btnClearAction, "Очистить действие");
         Bind(_btnClearAction, _vm.ClearActionCommand);
 
-        // ---- MK-12: панель строк-триггеров ●/↺/↻: название + назначенное действие ----
+        //
         // (клик = выбор триггера; активная строка подсвечена; действие — зелёным если назначено)
         _trigRows = new Panel[3];
         _trigTitles = new Label[3];
@@ -761,7 +761,7 @@ public partial class MainForm : Form
             ForeColor = _themeUi.Get("B.Text"),
             BorderStyle = BorderStyle.FixedSingle,
             Visible = true,
-            AccessibleName = "Поиск клавиши", // MK-14: UIA
+            AccessibleName = "Поиск клавиши",
         };
         _keyFilter.TextChanged += (_, _) =>
         {
@@ -861,7 +861,7 @@ public partial class MainForm : Form
         _lstTpl = new ThemedListBox { Height = 130, Font = Font, BorderStyle = BorderStyle.FixedSingle, DisplayMember = "Name", TranslateItems = true };
         _lstTpl.ApplyTheme();
         _lstTpl.SelectedIndexChanged += (_, _) => { if (!_syncing && _lstTpl.SelectedItem is DeviceTemplate t) _vm.SelectedNewTemplate = t; };
-        // MK-15: редактор шаблонов устройств
+
         var btnTplEditor = new Button
         {
             Text = LangService.T("⚙ Редактор шаблонов"),
@@ -873,7 +873,7 @@ public partial class MainForm : Form
             Cursor = Cursors.Hand,
         };
         btnTplEditor.FlatAppearance.BorderColor = _themeUi.Get("B.Outline");
-        _btnTplEditor = btnTplEditor; // MK-41: для пересчёта при смене языка
+        _btnTplEditor = btnTplEditor;
         btnTplEditor.Click += (_, _) =>
         {
             using var dlg = new TemplateEditorForm();
@@ -931,7 +931,7 @@ public partial class MainForm : Form
         _card.Controls.AddRange(new Control[]
         {
             _ovTitle, _createPanel, _ovMsg, _ovFlash, _historyPanel,
-            // MK-09.8: _btnLoadSnap ТОЛЬКО в _historyPanel — иначе WinForms reparent
+
             // переносит её в _card и она видна поверх заголовка оверлея
             _btnPrimary, _btnDanger, _btnCancel,
         });
@@ -979,7 +979,7 @@ public partial class MainForm : Form
         LayoutRight();
     }
 
-    /// <summary>Явный порядок раскладки карточки «НАЗНАЧЕНИЕ» (MK-32).</summary>
+    /// <summary>Явный порядок раскладки карточки «НАЗНАЧЕНИЕ».</summary>
     private IEnumerable<Control> LayoutOrder(Control card)
     {
         yield return _assignTitle;
@@ -1002,22 +1002,21 @@ public partial class MainForm : Form
         if (w < 60 || h < 150) return;
 
         int y = 0;
-        // карточка назначения + сверка — последовательная раскладка (MK-09.7:
-        // кнопка очистки больше не перекрывается «СВЕРКОЙ», высота = фактической)
+        // карточка назначения + сверка — последовательная раскладка
         int cardH;
         var card = _right.Controls.OfType<CardPanel>().FirstOrDefault();
         if (card is not null)
         {
             int pad = 10, cx = pad, cw = w - pad * 2;
             int cy = 8;
-            // MK-32: явный порядок (порядок ControlCollection ненадёжен — строки-триггеры
+
             // добавлены в коллекцию раньше заголовка):
             // заголовок → инфо → строки триггеров → поле действия → очистка → сверка
             foreach (var c in LayoutOrder(card))
             {
                 if (ReferenceEquals(c, _assignTitle)) { c.Location = new Point(cx, cy); cy += c.Height + 4; }
                 else if (ReferenceEquals(c, _assignInfo)) { c.SetBounds(cx, cy, cw, 16); cy += 18; }
-                else if (Array.IndexOf(_trigRows, c) is int ri && ri >= 0) // MK-12: строки-триггеры
+                else if (Array.IndexOf(_trigRows, c) is int ri && ri >= 0)
                 {
                     if (!c.Visible) continue;
                     c.SetBounds(cx, cy, cw, 30);
@@ -1047,8 +1046,7 @@ public partial class MainForm : Form
         }
         else cardH = 0;
 
-        // категории — по ФАКТИЧЕСКОЙ высоте табов (MK-09.1: AutoSize + Padding ~47px,
-        // раньше отступ 30+6 жал каталог внутрь табов)
+        // категории — по ФАКТИЧЕСКОЙ высоте табов
         int tx = 0;
         int tabH = 30;
         foreach (var rb in _catTabs)
@@ -1082,7 +1080,7 @@ public partial class MainForm : Form
         if (w < 60 || h < 120) return;
 
         int y = 0;
-        // строка слоёв — адаптивная (MK-09.6): при 1120px центр ~330px,
+        // строка слоёв — адаптивная: при 1120px центр ~330px,
         // всё подряд не влезает; жмём по приоритету: чипы > кнопка > подпись > бейдж
         int btnW = 130, chipGap = 6, chipW = 76;
         bool showLayerLabel = true;
@@ -1135,27 +1133,27 @@ public partial class MainForm : Form
 
         int y = 0;
         _lblProjects.Location = new Point(0, y); y += _lblProjects.Height + 6;
-        FitSectionLabel(_lblProjects, w); // MK-09.4
+        FitSectionLabel(_lblProjects, w);
         _btnAddProj.Location = new Point(0, y);
         _btnDelProj.Location = new Point(40, y);
         y += 34 + 10;
         int listTop = y;
 
         // снизу вверх: горячие клавиши → плитки палитры → подпись «ДОСТУПНЫЕ КНОВКИ»
-        int hkH = 180; // MK-40: было 245 — текст влезает, освобождено место палитре
+        int hkH = 180;
         int hkY = h - hkH;
         _hotkeys.SetBounds(0, hkY, w, hkH);
         _hkTitle.Location = new Point(10, 8);
-        FitSectionLabel(_hkTitle, w - 20); // MK-09.4 (в EN HOTKEYS переносился на 2 строки)
+        FitSectionLabel(_hkTitle, w - 20);
         _hkText.SetBounds(10, 8 + _hkTitle.Height + 4, w - 20, hkH - _hkTitle.Height - 20);
 
-        const int palH = 164; // MK-40: 2 ряда плиток (76+6) — mini3-enc виден целиком
+        const int palH = 164;
         int palTop = hkY - 8 - palH;
         _palette.SetBounds(0, palTop, w, palH);
         _palette.Invalidate(); // индикатор прокрутки пересчитывается от новой высоты
         int palLabelH = _lblPalette.Height;
         _lblPalette.Location = new Point(0, palTop - 6 - palLabelH);
-        FitSectionLabel(_lblPalette, w); // MK-09.4
+        FitSectionLabel(_lblPalette, w);
 
         // паспорт — фиксирован над подписью палитры
         int ppH = 150;
@@ -1174,7 +1172,7 @@ public partial class MainForm : Form
         int pad = 10;
         int w = _passport.ClientSize.Width;
         _ppTitle.Location = new Point(pad, 8);
-        FitSectionLabel(_ppTitle, w - pad * 2); // MK-09.4
+        FitSectionLabel(_ppTitle, w - pad * 2);
         int y = 8 + _ppTitle.Height + 6;
         int rowH = 16;
 
@@ -1241,7 +1239,7 @@ public partial class MainForm : Form
         int bodyH = 0;
         if (_createPanel.Visible)
         {
-            // MK-38: высота под содержимое (5 контролов в 240 не влезали — кнопка обрезалась)
+
             _createPanel.SetBounds(pad, y, cardW - 2 * pad, 270);
             int cy = 0;
             foreach (Control c in _createPanel.Controls)
@@ -1304,7 +1302,7 @@ public partial class MainForm : Form
                 _syncing = true;
                 try { _deviceCombo.SelectedItem = _vm.SelectedDevice; }
                 finally { _syncing = false; }
-                // MK-10: полное имя выбранного устройства — в тултипе
+
                 _tip.SetToolTip(_deviceCombo, _vm.SelectedDevice?.Label ?? "Устройство (полное имя — в списке)");
                 break;
             case nameof(MainViewModel.OverlayVisible):
@@ -1319,7 +1317,7 @@ public partial class MainForm : Form
             case nameof(MainViewModel.ShowHistory):
                 UpdateOverlay();
                 break;
-            case nameof(MainViewModel.OverlayFlashText): // прогресс заливки (MK-04)
+            case nameof(MainViewModel.OverlayFlashText): // прогресс заливки
                 if (_vm.ShowFlashText) _ovFlash.Text = _vm.OverlayFlashText;
                 break;
             case nameof(MainViewModel.PassportTemplateName):
@@ -1345,13 +1343,13 @@ public partial class MainForm : Form
                 SyncLayerChips();
                 break;
             case nameof(MainViewModel.DirtyBadgeText):
-                UpdateDirtyBadge(_badgeCompact); // MK-09.6
+                UpdateDirtyBadge(_badgeCompact);
                 _dirtyBadge.Visible = _vm.DirtyBadgeText != "";
                 LayoutCenter(); // ширина бейджа изменилась — пересчитать позиции
                 break;
             case nameof(MainViewModel.GridPresetIndex):
             case nameof(MainViewModel.SelectedGridPreset):
-            case nameof(MainViewModel.ZoomIndex): // MK-29
+            case nameof(MainViewModel.ZoomIndex):
             case nameof(MainViewModel.ZoomPercent):
                 _syncing = true;
                 try { _gridSlider.Value = _vm.ZoomIndex; }
@@ -1364,20 +1362,20 @@ public partial class MainForm : Form
                 break;
             case nameof(MainViewModel.SelectedActionText):
                 _assignAction.Text = _vm.SelectedActionText;
-                // MK-31.4: сравнение не с русской строкой, а через T (переводится одинаково)
+
                 _assignAction.ForeColor = _vm.SelectedActionText.Length == 0 ||
                     _vm.SelectedActionText == LangService.T("Не назначено — выберите действие")
                     ? _themeUi.Get("B.TextSecondary") : _themeUi.Get("B.Text");
-                UpdateTriggerRows(); // MK-12: действия в строках могли измениться
+                UpdateTriggerRows();
                 break;
-            case nameof(MainViewModel.SelectedTriggers): // MK-12
+            case nameof(MainViewModel.SelectedTriggers):
             case nameof(MainViewModel.SelectedTriggerId):
                 UpdateTriggerRows();
                 LayoutRight();
                 break;
             case nameof(MainViewModel.ObservedLine):
                 _obsLine.Text = _vm.ObservedLine;
-                LayoutRight(); // MK-09.7: сверка могла стать видимой/невидимой
+                LayoutRight();
                 break;
             case nameof(MainViewModel.ObservedVerdict):
                 _obsVerdict.Text = _vm.ObservedVerdict;
@@ -1537,17 +1535,17 @@ public partial class MainForm : Form
         _status.Text = _vm.StatusLine;
         _deviceText.Text = _vm.DeviceText;
         ApplyStaticTexts(); // перевести статические подписи формы
-        // MK-41: тултипы и кнопка редактора пересчитываются
+
         foreach (var (ctrl, ru) in _i18nTips)
             if (!ctrl.IsDisposed) _tip.SetToolTip(ctrl, LangService.T(ru));
         if (_btnTplEditor is { IsDisposed: false })
             _btnTplEditor.Text = LangService.T("⚙ Редактор шаблонов");
-        UpdateOverlay();    // MK-08: тексты оверлея пересчитываются через T()
-        UpdatePassport();   // MK-08: «Без шаблона» и пр.
+        UpdateOverlay();
+        UpdatePassport();
         _dirtyBadge.Text = _vm.DirtyBadgeText;
         SyncCategoryTabs(); // подписи категорий
-        UpdateTriggerRows(); // MK-12: подписи триггеров
-        // MK-09.4: после смены языка ширина заголовков изменилась — вернуть AutoSize/ellipsis
+        UpdateTriggerRows();
+
         foreach (var lbl in new[] { _lblProjects, _lblPalette, _ppTitle, _hkTitle })
         {
             lbl.AutoSize = true;
@@ -1582,11 +1580,11 @@ public partial class MainForm : Form
 
     private readonly List<(Control Ctrl, string Ru)> _i18n = new();
 
-    /// <summary>Тултипы: (контрол, русский ключ) — пересчитываются при смене языка (MK-41).</summary>
+    /// <summary>Тултипы: (контрол, русский ключ) — пересчитываются при смене языка.</summary>
     private readonly List<(Control Ctrl, string Ru)> _i18nTips = new();
-    private Button? _btnTplEditor; // MK-41: кнопка редактора шаблонов (пересчёт текста)
+    private Button? _btnTplEditor;
 
-    /// <summary>Задать тултип с регистрацией для перевода при смене языка (MK-41).</summary>
+    /// <summary>Задать тултип с регистрацией для перевода при смене языка.</summary>
     private void TT(Control ctrl, string ru)
     {
         _tip.SetToolTip(ctrl, LangService.T(ru));
@@ -1728,15 +1726,15 @@ public partial class MainForm : Form
         {
             if (_vm.DeleteSelectedControl()) return true;
         }
-        else if (ctrl && !shift && key == Keys.Z && !inTextBox) // MK-34: в TextBox — undo текста
+        else if (ctrl && !shift && key == Keys.Z && !inTextBox)
         {
             if (_vm.UndoCommand.CanExecute(null)) { _vm.UndoCommand.Execute(null); return true; }
         }
-        else if (ctrl && !shift && key == Keys.Y && !inTextBox) // MK-34
+        else if (ctrl && !shift && key == Keys.Y && !inTextBox)
         {
             if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
         }
-        else if (ctrl && shift && key == Keys.Z && !inTextBox) // MK-34: Ctrl+Shift+Z
+        else if (ctrl && shift && key == Keys.Z && !inTextBox)
         {
             if (_vm.RedoCommand.CanExecute(null)) { _vm.RedoCommand.Execute(null); return true; }
         }

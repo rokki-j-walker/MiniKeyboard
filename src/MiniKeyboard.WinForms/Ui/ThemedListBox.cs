@@ -1,14 +1,14 @@
 namespace MiniKeyboard.WinForms.Ui;
 
 /// <summary>
-/// ListBox с тёмным owner-draw выбором (MK-25): системный синий selection
+/// ListBox с тёмным owner-draw выбором: системный синий selection
 /// заменяется на цвета темы (B.Selection / B.SurfaceAlt для hover).
 /// </summary>
 public sealed class ThemedListBox : ListBox
 {
     private int _hover = -1;
 
-    /// <summary>Переводить текст элементов через LangService (MK-41: шаблоны, состав).</summary>
+    /// <summary>Переводить текст элементов через LangService.</summary>
     public bool TranslateItems { get; set; }
 
     public ThemedListBox()
@@ -50,7 +50,7 @@ public sealed class ThemedListBox : ListBox
             g.FillRectangle(b, e.Bounds);
 
         string text = GetItemText(Items[e.Index]) ?? ""; // учитывает DisplayMember
-        if (TranslateItems) text = MiniKeyboard.Services.LangService.T(text); // MK-41
+        if (TranslateItems) text = MiniKeyboard.Services.LangService.T(text);
         TextRenderer.DrawText(g, text, Font, e.Bounds,
             t?.Get("B.Text") ?? Color.FromArgb(230, 237, 247),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
@@ -58,7 +58,7 @@ public sealed class ThemedListBox : ListBox
 
         if (sel)
         {
-            // фокус-рамка (MK-14): видно при навигации с клавиатуры
+            // фокус-рамка: видно при навигации с клавиатуры
             using var pen = new Pen(t?.Get("B.Primary") ?? Color.FromArgb(59, 130, 246));
             g.DrawRectangle(pen, e.Bounds.X, e.Bounds.Y, e.Bounds.Width - 1, e.Bounds.Height - 1);
         }

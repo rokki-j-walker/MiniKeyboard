@@ -5,7 +5,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <!-- Версия — из Directory.Build.props (MK-28) -->
+    <!-- Версия — из Directory.Build.props -->
     <AssemblyTitle>MiniKeyboard</AssemblyTitle>
     <Description>Конструктор и прошивальщик USB-клавиатур (макропадов) — WinForms</Description>
   </PropertyGroup>
