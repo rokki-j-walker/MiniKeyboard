@@ -1083,7 +1083,18 @@ public class MainForm : Form
     private void OnReset()
     {
         if (_baseline is not null)
+        {
             LayerService.LoadFrom(_baseline);   // откат слоёв к базе-пресету (копиями)
+            // состояние снова соответствует пресету — вернуть его в комбо,
+            // если «Очистить» его снимал (событие выбора не дёргаем — уже загружено)
+            if (_presetCombo.SelectedItem is null && _baseline.Name.Length > 0 &&
+                _presetCombo.Items.Contains(_baseline.Name))
+            {
+                _comboGuard = true;
+                _presetCombo.SelectedItem = _baseline.Name;
+                _comboGuard = false;
+            }
+        }
         else
             LayerService.ResetDefaults();       // пресета не было — сбросить всё
         _state.LoadAll(LayerService.AssignmentsOf(LayerService.Current));
@@ -1093,11 +1104,19 @@ public class MainForm : Form
         UpdateLayerBar();
     }
 
-    /// <summary>«Очистить» — сразу сбросить ВСЕ назначения: все слои пресета + текущий вид.</summary>
+    /// <summary>
+    /// «Очистить» — сразу сбросить ВСЕ назначения: все слои пресета + текущий вид.
+    /// Комбо предустроек очищается: состояние больше не соответствует пресету,
+    /// иначе комбо «врало» (показывало пресет при пустом редакторе, повторный
+    /// клик по тому же пункту не перезагружал его — событие не стреляет).
+    /// </summary>
     private void OnClear()
     {
         LayerService.ResetDefaults();
         _state.LoadAll(new Dictionary<int, Assignment>());
+        _comboGuard = true;
+        _presetCombo.SelectedIndex = -1;
+        _comboGuard = false;
         _assignmentsDirty = true; // очистка — тоже изменение
         UpdateKeyLabels();
         RefreshAssignment();
