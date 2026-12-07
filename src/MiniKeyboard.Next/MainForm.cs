@@ -34,9 +34,11 @@ public class MainForm : Form
         Width = 170,
         Anchor = AnchorStyles.Top | AnchorStyles.Right,
     };
-    private readonly Button _presetSave = new() { Width = 96, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetCreate = new() { Width = 86, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetDelete = new() { Width = 78, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    // ширины под RU-текст при DPI 125% («Сохранить» = 94px) + запас,
+    // высота 34: строка 23px + внутренние отступы кнопки (~6px) не влезали в 28
+    private readonly Button _presetSave = new() { Width = 114, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetCreate = new() { Width = 94, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetDelete = new() { Width = 94, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     /// <summary>Есть изменения назначений, не сохранённые в пресет.</summary>
     private bool _assignmentsDirty;
@@ -52,7 +54,7 @@ public class MainForm : Form
     private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
     private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 10) };
     private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 9), Text = "MINI KeyBoard" };
-    private readonly Button _btnSettings = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnSettings = new() { Size = new Size(116, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnMin = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnMax = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnClose = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -438,7 +440,6 @@ public class MainForm : Form
         _btnClose.FlatAppearance.MouseOverBackColor = ThemeService.Danger;
         _btnClose.ForeColor = ThemeService.Text;
 
-        _btnSettings.Paint += (_, e) => DrawGearGlyph(e.Graphics, _btnSettings);
         _btnMin.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMin, GlyphKind.Min);
         _btnMax.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMax,
             WindowState == FormWindowState.Maximized ? GlyphKind.Restore : GlyphKind.Max);
@@ -508,23 +509,6 @@ public class MainForm : Form
                 g.DrawLine(pen, cx - 5, cy - 5, cx + 5, cy + 5);
                 g.DrawLine(pen, cx + 5, cy - 5, cx - 5, cy + 5);
                 break;
-        }
-    }
-
-    /// <summary>Глиф настроек (шестерёнка): окружность + зубья + отверстие.</summary>
-    private static void DrawGearGlyph(Graphics g, Button b)
-    {
-        var color = b.ForeColor;
-        int cx = b.Width / 2, cy = b.Height / 2;
-        using var pen = new Pen(color, 1.2f);
-        g.DrawEllipse(pen, cx - 6, cy - 6, 12, 12);          // корпус
-        g.DrawEllipse(pen, cx - 2, cy - 2, 4, 4);            // отверстие
-        for (int i = 0; i < 8; i++)                          // зубья
-        {
-            double a = i * Math.PI / 4;
-            g.DrawLine(pen,
-                cx + (float)(Math.Cos(a) * 6), cy + (float)(Math.Sin(a) * 6),
-                cx + (float)(Math.Cos(a) * 9), cy + (float)(Math.Sin(a) * 9));
         }
     }
 
@@ -1106,7 +1090,7 @@ public class MainForm : Form
             int idx = i + 1;
             var b = new Button
             {
-                Size = new Size(90, 30),
+                Size = new Size(90, 32),   // строка 23px при DPI 125% + отступы кнопки
                 Location = new Point(6 + i * 98, 7),
                 TabStop = false,
                 FlatStyle = FlatStyle.Flat,
@@ -1323,6 +1307,7 @@ public class MainForm : Form
         _presetCreate.Text = LangService.T("Create");
         _presetDelete.Text = LangService.T("Delete");
         _download.Text = LangService.T("Download");
+        _btnSettings.Text = LangService.T("Settings");
         _reset.Text = LangService.T("Reset");
         _clear.Text = LangService.T("Clear");
         for (int i = 0; i < _ledButtons.Length; i++)
