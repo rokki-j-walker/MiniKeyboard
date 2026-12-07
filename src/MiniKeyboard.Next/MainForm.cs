@@ -65,11 +65,12 @@ public class MainForm : Form
     private readonly Button _btnClose = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     // ================= Левая колонка =================
-    // высоты под полную подпись действия на кнопке (MK-55: команда видна всегда)
-    private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 308), Location = new Point(10, 8) };
+    // высоты под полную подпись действия на кнопке (MK-55: команда видна всегда);
+    // KEY1–12 =3 ряда (MK-60: KEY13–16 убраны — слотов нет)
+    private readonly GroupBox _grpKeys = new() { Text = "KEY", Size = new Size(326, 238), Location = new Point(10, 8) };
     // по рамке-группе на энкодер: «один энкодер — три действия» (MK-53, заказчик)
     private readonly GroupBox[] _grpEnc = new GroupBox[3];    // K1, K2, K3
-    private readonly Button[] _keyButtons = new Button[16];   // KEY1..KEY16
+    private readonly Button[] _keyButtons = new Button[12];   // KEY1..KEY12 (слотов больше нет — MK-60)
     private readonly Button[] _encButtons = new Button[9];    // K1..K3 × Left/Centre/Right
     private static readonly string[] Sides = { "Left", "Centre", "Right" };
 
@@ -213,15 +214,14 @@ public class MainForm : Form
             _presetCaption, _presetCombo, _presetSave, _presetCreate, _presetDelete,
         });
 
-        // ---- левая колонка: KEY1–16 ----
-        // Слоты (Key_Num): KEY1–12 → 1–12 (как в оригинале); крутилки занимают
-        // 13–21 (K1=13–15, K2=16–18, K3=19–21 — подтверждено живыми тестами),
-        // поэтому KEY13–16 получают свободные слоты 22–25 (MK-60).
-        // В оригинале KEY13–16 вообще не подключены — включаем их как улучшение.
-        for (int i = 0; i < 16; i++)
+        // ---- левая колонка: KEY1–12 ----
+        // Кнопок ровно столько, сколько слотов в протоколе (два источника:
+        // декомпиляция оригинала и rOzzy1987/MacroPad — наше устройство
+        // 4489:34960,mi_01): Key1–12 → 1–12, крутилки → 13–21.
+        // KEY13–16 в протоколе не существуют — убраны из UI (MK-60, заказчик).
+        for (int i = 0; i < 12; i++)
         {
             int n = i + 1;
-            int slot = i < 12 ? n : 22 + (i - 12);
             var b = new Button
             {
                 Text = $"KEY{n}",
@@ -231,7 +231,7 @@ public class MainForm : Form
                 Font = KeyFont,
                 TextAlign = ContentAlignment.MiddleCenter,
             };
-            b.Click += (_, _) => SelectPhysical(slot, b);
+            b.Click += (_, _) => SelectPhysical(n, b);
             _keyButtons[i] = b;
             _grpKeys.Controls.Add(b);
         }
@@ -243,7 +243,7 @@ public class MainForm : Form
             {
                 Text = $"K{k + 1}",
                 Size = new Size(326, 90),
-                Location = new Point(10, 324 + k * 96),
+                Location = new Point(10, 254 + k * 96), // сразу под группой KEY (заканчивается на246)
             };
             for (int s = 0; s < 3; s++)
             {
@@ -480,17 +480,16 @@ public class MainForm : Form
     /// <summary>Подписи назначенного действия на кнопках KEY/K + их выделение (MK-53/55).</summary>
     private void UpdateKeyLabels()
     {
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 12; i++)
         {
             int n = i + 1;
-            int slot = i < 12 ? n : 22 + (i - 12); // KEY13–16 → слоты22–25 (MK-60)
-            string action = _state.Describe(slot);
+            string action = _state.Describe(n);
             bool assigned = action != "";
             // MK-55: пустое назначение → «---»; действие — целиком, без обрезки
             _keyButtons[i].Text = assigned
                 ? $"KEY{n}\n{LangService.T(action)}"
                 : $"KEY{n}\n{LangService.T("---")}";
-            PaintKey(_keyButtons[i], slot, assigned);
+            PaintKey(_keyButtons[i], n, assigned);
         }
         for (int i = 0; i < 9; i++)
         {
