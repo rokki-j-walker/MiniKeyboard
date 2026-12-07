@@ -134,8 +134,6 @@ public class MainForm : Form
 
     private void BuildUi()
     {
-        _tip.ShowAlways = true; // подсказки видны и на disabled-кнопках (KEY13–16, MK-60)
-
         // ---- ComboBox: owner-draw в цветах темы (MK-53: нативный рендер игнорирует BackColor) ----
         foreach (var cb in new[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
             ThemeService.StyleCombo(cb);
@@ -216,14 +214,14 @@ public class MainForm : Form
         });
 
         // ---- левая колонка: KEY1–16 ----
-        // Слоты как в ОРИГИНАЛЕ (декомпиляция FormMain.cs): KEY1–12 → 1–12;
-        // KEY13–16 в оригинале НЕ подключены (нет обработчиков Click — только
-        // KEY1..KEY12 имеют handlers), потому что слоты 13–21 заняты крутилками
-        // K1=13–15, K2=16–18, K3=19–21. Раньше KEY13–16 писали в 13–16 и ЗАТИРАЛИ
-        // энкодеры + выбирались вместе с K1 (MK-60) — приведено к оригиналу.
+        // Слоты (Key_Num): KEY1–12 → 1–12 (как в оригинале); крутилки занимают
+        // 13–21 (K1=13–15, K2=16–18, K3=19–21 — подтверждено живыми тестами),
+        // поэтому KEY13–16 получают свободные слоты 22–25 (MK-60).
+        // В оригинале KEY13–16 вообще не подключены — включаем их как улучшение.
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
+            int slot = i < 12 ? n : 22 + (i - 12);
             var b = new Button
             {
                 Text = $"KEY{n}",
@@ -233,14 +231,7 @@ public class MainForm : Form
                 Font = KeyFont,
                 TextAlign = ContentAlignment.MiddleCenter,
             };
-            if (i < 12)
-            {
-                b.Click += (_, _) => SelectPhysical(n, b);
-            }
-            else
-            {
-                b.Enabled = false; // как в оригинале: не подключены
-            }
+            b.Click += (_, _) => SelectPhysical(slot, b);
             _keyButtons[i] = b;
             _grpKeys.Controls.Add(b);
         }
@@ -492,20 +483,14 @@ public class MainForm : Form
         for (int i = 0; i < 16; i++)
         {
             int n = i + 1;
-            if (i >= 12)
-            {
-                // KEY13–16 не подключены в оригинале (MK-60) — не показываем чужие назначения
-                _keyButtons[i].Text = $"KEY{n}\n{LangService.T("---")}";
-                PaintKey(_keyButtons[i], -1, false);
-                continue;
-            }
-            string action = _state.Describe(n);
+            int slot = i < 12 ? n : 22 + (i - 12); // KEY13–16 → слоты22–25 (MK-60)
+            string action = _state.Describe(slot);
             bool assigned = action != "";
             // MK-55: пустое назначение → «---»; действие — целиком, без обрезки
             _keyButtons[i].Text = assigned
                 ? $"KEY{n}\n{LangService.T(action)}"
                 : $"KEY{n}\n{LangService.T("---")}";
-            PaintKey(_keyButtons[i], n, assigned);
+            PaintKey(_keyButtons[i], slot, assigned);
         }
         for (int i = 0; i < 9; i++)
         {
@@ -1064,9 +1049,6 @@ public class MainForm : Form
         if (!_flashLabel.Visible) _flashLabel.Text = "";
         _grpKeys.Text = LangService.T("KEY");
         // заголовки групп энкодеров — K1/K2/K3, не переводятся
-        // подсказка по KEY13–16: не подключены в оригинале (MK-60)
-        for (int i = 12; i < 16; i++)
-            _tip.SetToolTip(_keyButtons[i], LangService.T("Reserved for encoders"));
         SetStatus(_hid.IsConnected);
         _page?.ApplyLanguage();
         _mods?.ApplyLanguage();
