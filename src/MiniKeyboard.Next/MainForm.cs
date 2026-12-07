@@ -126,6 +126,14 @@ public class MainForm : Form
     public MainForm()
     {
         Text = "MINI KeyBoard";
+        // иконка приложения: Form.Icon ДО создания handle отдаёт системную
+        // «старую» иконку — в трее и заголовке была не наша; берём явно из exe
+        try
+        {
+            var exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (exeIcon is not null) Icon = exeIcon;
+        }
+        catch { /* не критично — останется дефолт */ }
         // кастомный title bar: тема/язык в заголовке окна
         FormBorderStyle = FormBorderStyle.None;
         // высота под постоянный блок модификаторов снизу:
