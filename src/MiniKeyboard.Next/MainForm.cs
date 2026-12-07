@@ -858,7 +858,13 @@ public class MainForm : Form
                     pkt[3] = b;
                     switch (b)
                     {
-                        case 0: pkt[4] = buff[4]; pkt[5] = 0; break;
+                        // Кадр0 — ВСЕГДА нулевой (вариант C из hardware-аудита
+                        // danieltobon/macro-key-setup §9.2): прошивка трактует
+                        // элемент (маска≠0, код=0) как «удерживать модификатор
+                        // навсегда» — копирование buff[4] в кадр0 (как в оригинале)
+                        // даёт застрявший Ctrl/Shift до переподключения. С
+                        // нулевым кадром комбинации работают (проверено на железе).
+                        case 0: pkt[4] = 0; pkt[5] = 0; break;
                         case 1: pkt[4] = buff[4]; pkt[5] = buff[5]; break;
                         case 2: pkt[4] = buff[6]; pkt[5] = buff[7]; break;
                         case 3: pkt[4] = buff[8]; pkt[5] = buff[9]; break;
