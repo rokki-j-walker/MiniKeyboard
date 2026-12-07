@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MiniKeyboard.Next.Services;
 
 /// <summary>
-/// Предустановки (MK-53): именованные наборы назначений всех кнопок,
+/// Предустановки: именованные наборы назначений всех кнопок,
 /// привязанные к ТИПУ устройства (vid:pid). Хранятся в
 /// %APPDATA%\MiniKeyboard.Next\presets.json.
 /// </summary>

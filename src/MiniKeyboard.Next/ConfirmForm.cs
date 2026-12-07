@@ -3,7 +3,7 @@ using MiniKeyboard.Next.Services;
 namespace MiniKeyboard.Next;
 
 /// <summary>
-/// Темизированный диалог подтверждения Да/Нет/Отмена (MK-68) — вместо
+/// Темизированный диалог подтверждения Да/Нет/Отмена — вместо
 /// системного MessageBox, который не подчиняется теме приложения.
 /// </summary>
 public sealed class ConfirmForm : ThemedDialog

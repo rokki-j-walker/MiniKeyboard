@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace MiniKeyboard.Next.Services;
 
 /// <summary>
-/// Win32 для кастомного title bar (MK-53): ресайз без рамки окна,
+/// Win32 для кастомного title bar: ресайз без рамки окна,
 /// максимизация в рабочей области (не перекрывает таскбар), перетаскивание.
 /// </summary>
 internal static class NativeMethods
@@ -73,7 +73,7 @@ internal static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
-    /// <summary>Нативная тема элемента (DarkMode_Explorer для тёмной темы — MK-53).</summary>
+    /// <summary>Нативная тема элемента (DarkMode_Explorer для тёмной темы).</summary>
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     public static extern int SetWindowTheme(IntPtr hWnd, string? pszSubAppName, string? pszSubIdList);
 }

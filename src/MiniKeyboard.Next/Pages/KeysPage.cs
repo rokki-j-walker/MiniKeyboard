@@ -2,19 +2,19 @@ using MiniKeyboard.Next.Core;
 
 namespace MiniKeyboard.Next.Pages;
 
-/// <summary>Раздел вкладки «Клавиши» (MK-53/57/58/62: по указаниям заказчика).</summary>
+/// <summary>Раздел вкладки «Клавиши».</summary>
 public enum KeysSection
 {
-    Digits, // «Клавиши»: цифры + буквы QWERTY + знаки — одна вкладка (MK-62)
-    System,  // служебные кластеры; сюда же переехал NumLock (MK-62)
+    Digits, // «Клавиши»: цифры + буквы QWERTY + знаки — одна вкладка
+    System,  // служебные кластеры; сюда же переехал NumLock
 }
 
 /// <summary>
-/// Страница KEY — базовые клавиши. Состав по указаниям заказчика (MK-62):
+/// Страница KEY — базовые клавиши. Состав по указаниям заказчика:
 /// одна вкладка «Клавиши» = цифровой ряд → операции → буквы в порядке
 /// стандартной раскладки (QWERTY) → знаки с обеих прежних вкладок.
 /// Коды = HID usage IDs (аналог BasicKeys оригинала).
-/// Модификаторы (Ctrl/Shift/Alt/Win) — в постоянном блоке снизу (MK-53).
+/// Модификаторы (Ctrl/Shift/Alt/Win) — в постоянном блоке снизу.
 /// </summary>
 public sealed class KeysPage : BasePage
 {
@@ -27,7 +27,7 @@ public sealed class KeysPage : BasePage
         }
     }
 
-    /// <summary>Вкладка «Клавиши»: цифры, операции нумпада, буквы QWERTY, знаки (MK-62).</summary>
+    /// <summary>Вкладка «Клавиши»: цифры, операции нумпада, буквы QWERTY, знаки.</summary>
     private void BuildKeys()
     {
         // цифровой ряд со знаками (ряд 3 оригинала)
@@ -41,7 +41,7 @@ public sealed class KeysPage : BasePage
         }
         Controls.Add(r1);
 
-        // операции нумпада (NumLock переехал в «Служебные» — MK-62)
+        // операции нумпада (NumLock переехал в «Служебные»)
         var r2 = new RowPanel();
         r2.Controls.Add(Mk("＋", () => Put(87, "+"), 54, 34, "+"));
         r2.Controls.Add(Mk("－", () => Put(86, "-"), 54, 34, "-"));
@@ -49,7 +49,7 @@ public sealed class KeysPage : BasePage
         r2.Controls.Add(Mk("÷", () => Put(84, "/"), 54, 34, "/"));
         Controls.Add(r2);
 
-        // буквы в порядке стандартной раскладки QWERTY (MK-62):
+        // буквы в порядке стандартной раскладки QWERTY:
         // HID-коды букв идут по алфавиту (A=4 … Z=29), порядок — визуальный
         var r3 = new RowPanel();
         foreach (var (ch, code) in new (char, byte)[]
@@ -77,7 +77,7 @@ public sealed class KeysPage : BasePage
             r5.Controls.Add(Mk(ch.ToString(), () => Put(code, ch.ToString()), 54));
         Controls.Add(r5);
 
-        // знаки — объединение символов прежних вкладок «Цифры» и «Буквы и знаки» (MK-62)
+        // знаки — объединение символов прежних вкладок «Цифры» и «Буквы и знаки»
         var r6 = new RowPanel();
         foreach (var (label, code) in new (string, byte)[]
         {
@@ -89,8 +89,8 @@ public sealed class KeysPage : BasePage
     }
 
     /// <summary>
-    /// Служебные: кластеры по логике (MK-58):
-    /// F-кластер → системные → навигация → стрелки → ввод (+ NumLock — MK-62).
+    /// Служебные: кластеры по логике:
+    /// F-кластер → системные → навигация → стрелки → ввод (+ NumLock).
     /// </summary>
     private void BuildSystem()
     {
@@ -118,7 +118,7 @@ public sealed class KeysPage : BasePage
         }
         Controls.Add(r2);
 
-        // кластер 3: навигация — Home/End/PageUp/PageDown рядом (MK-58)
+        // кластер 3: навигация — Home/End/PageUp/PageDown рядом
         var r3 = new RowPanel();
         foreach (var (label, code, w) in new (string, byte, int)[]
         {
@@ -131,7 +131,7 @@ public sealed class KeysPage : BasePage
         }
         Controls.Add(r3);
 
-        // кластер 4: стрелки рядом (MK-58)
+        // кластер 4: стрелки рядом
         var r4 = new RowPanel();
         r4.Controls.Add(Mk("←", () => Put(80, "←"), 46));
         r4.Controls.Add(Mk("↑", () => Put(82, "↑"), 46));
@@ -139,7 +139,7 @@ public sealed class KeysPage : BasePage
         r4.Controls.Add(Mk("→", () => Put(79, "→"), 46));
         Controls.Add(r4);
 
-        // кластер 5: ввод + NumLock (переехал из «Цифров» — MK-62)
+        // кластер 5: ввод + NumLock (переехал из «Цифров»)
         var r5 = new RowPanel();
         r5.Controls.Add(Mk("NumLock", () => Put(83, "Num"), 97, 34, "Num"));
         r5.Controls.Add(Mk("Tab", () => Put(43, "Tab"), 70));

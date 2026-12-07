@@ -2,7 +2,7 @@ using MiniKeyboard.Next.Services;
 
 namespace MiniKeyboard.Next;
 
-/// <summary>Простой темизированный диалог ввода строки (имя предустановки), MK-68.</summary>
+/// <summary>Простой темизированный диалог ввода строки (имя предустановки), </summary>
 public sealed class InputForm : ThemedDialog
 {
     private readonly TextBox _box = new() { Location = new Point(16, 70), Size = new Size(300, 24) };

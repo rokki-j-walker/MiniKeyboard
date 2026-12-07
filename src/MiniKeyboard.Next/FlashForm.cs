@@ -3,9 +3,9 @@ using MiniKeyboard.Next.Services;
 namespace MiniKeyboard.Next;
 
 /// <summary>
-/// Модальное окно с прогрессбаром на время заливки на устройство (MK-53).
+/// Модальное окно с прогрессбаром на время заливки на устройство.
 /// Показывается для Download и для авто-записи слоя; UI заблокирован до завершения.
-/// Темизировано (MK-68) — общий title bar вместо системного.
+/// Темизировано — общий title bar вместо системного.
 /// </summary>
 public sealed class FlashForm : ThemedDialog
 {

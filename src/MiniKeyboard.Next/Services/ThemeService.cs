@@ -59,7 +59,7 @@ public static class ThemeService
         : Color.FromArgb(167, 243, 208);   // #A7F3D0
 
     /// <summary>
-    /// Ховер для кнопки С назначением (MK-27): обычный KeyHover в светлой теме
+    /// Ховер для кнопки С назначением: обычный KeyHover в светлой теме
     /// почти белый — зелёная кнопка «гаснет», текст теряется.
     /// </summary>
     public static Color KeyAssignedHover => Current == Kind.Light
@@ -106,7 +106,7 @@ public static class ThemeService
     /// <summary>
     /// Рекурсивно применить базовую палитру к окну и всем потомкам.
     /// Панели/группы тоже перекрашиваем — иначе при смене темы фон остаётся
-    /// старым (шапка, подвал, title bar, SplitterPanel) — MK-53.
+    /// старым (шапка, подвал, title bar, SplitterPanel).
     /// FlowLayoutPanel (страницы каталога и ряды) не трогаем: они прозрачны
     /// или красят себя сами (BasePage.ApplyTheme → Surface).
     /// Label/PictureBox делаем прозрачными — их дефолтный светлый фон
@@ -131,7 +131,7 @@ public static class ThemeService
     /// <summary>
     /// Стиль плоской кнопки каталога (рамка + ховер).
     /// hoverBack — цвет ховера для СОСТОЯНЫХ кнопок (выбрана/назначена): без него
-    /// светлый KeyHover перекрывает состояние и белый текст становится не виден (MK-27).
+    /// светлый KeyHover перекрывает состояние и белый текст становится не виден.
     /// </summary>
     public static void StyleFlat(Button b, Color back, Color? fore = null, Color? hoverBack = null)
     {
@@ -154,7 +154,7 @@ public static class ThemeService
         b.FlatAppearance.MouseDownBackColor = AccentHover;
     }
 
-    // ================= ComboBox (MK-53: тёмная тема) =================
+    // ================= ComboBox =================
     // Нативный рендер WinForms-комбо игнорирует BackColor и рисует белым
     // (диагностика: лог mk-theme.log — BackColor=InputBg, а экран белый).
     // Решение: owner-draw — элементы/выбор/фон рисуем сами в цветах темы,

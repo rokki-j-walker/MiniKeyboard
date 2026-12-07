@@ -3,7 +3,7 @@ namespace MiniKeyboard.Next.Core;
 /// <summary>
 /// Снимок назначения одной кнопки: буфер Data_Send_Buff + подписи.
 /// Хранится в словаре KeyState.Assignments — для отображения действия
-/// на кнопках KEY/K и для предустановок (MK-53).
+/// на кнопках KEY/K и для предустановок.
 /// </summary>
 public sealed class Assignment
 {

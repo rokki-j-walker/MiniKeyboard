@@ -31,7 +31,7 @@ public sealed class KeyState
     /// <summary>Выбрана ли физическая кнопка (0 = нет).</summary>
     public int SelectedKey => Buff[IxKeyNum];
 
-    /// <summary>Назначения всех кнопок (номер → снимок) — для подписей и предустроек (MK-53).</summary>
+    /// <summary>Назначения всех кнопок (номер → снимок) — для подписей и предустроек.</summary>
     private readonly Dictionary<int, Assignment> _map = new();
 
     public void SelectKey(int keyNum)
@@ -63,7 +63,7 @@ public sealed class KeyState
     }
 
     /// <summary>
-    /// Метки ТЕКУЩЕГО назначения (для подсветки команд в каталоге, MK-53):
+    /// Метки ТЕКУЩЕГО назначения (для подсветки команд в каталоге, ):
     /// подписи модификаторов + подписи клавиш/медиа/мышь/LED.
     /// </summary>
     public HashSet<string> CurrentParts()
@@ -135,7 +135,7 @@ public sealed class KeyState
         Buff[IxType] |= 1;
         Buff[CharNumCursor - 1] |= mask;
         // без хвостового «+»: подписи склеиваются через «+» («Ctrl+C», а не «Ctrl++C»),
-        // и метка совпадает с id кнопки каталога для подсветки (MK-53)
+        // и метка совпадает с id кнопки каталога для подсветки
         FunKeyChar[FunCharCount++] = label.TrimEnd('+');
     }
 

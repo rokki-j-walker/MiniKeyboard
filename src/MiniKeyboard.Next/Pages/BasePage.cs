@@ -9,7 +9,7 @@ public abstract class BasePage : FlowLayoutPanel
     protected readonly KeyState State;
     protected readonly Action Changed;
 
-    /// <summary>Кнопки каталога и их метки для сопоставления с назначением (MK-53).</summary>
+    /// <summary>Кнопки каталога и их метки для сопоставления с назначением.</summary>
     private readonly List<(Button Button, string[] Ids)> _catalog = new();
 
     /// <summary>Метки текущего назначения (null — подсветка выключена).</summary>
@@ -28,7 +28,7 @@ public abstract class BasePage : FlowLayoutPanel
     /// <summary>
     /// Создать кнопку каталога с обработчиком действия.
     /// ids — метки, которые кнопка кладёт в назначение (по умолчанию — текст кнопки);
-    /// по ним кнопка выделяется, когда эти метки есть в текущем назначении (MK-53).
+    /// по ним кнопка выделяется, когда эти метки есть в текущем назначении.
     /// </summary>
     protected Button Mk(string text, Action onClick, int w = 90, int h = 34, params string[] ids)
     {
@@ -46,7 +46,7 @@ public abstract class BasePage : FlowLayoutPanel
     }
 
     /// <summary>
-    /// Выделить кнопки, все метки которых есть в назначении выбранной кнопки (MK-53).
+    /// Выделить кнопки, все метки которых есть в назначении выбранной кнопки.
     /// Пустой набор — снять выделение.
     /// </summary>
     public void Highlight(HashSet<string> parts)
@@ -63,7 +63,7 @@ public abstract class BasePage : FlowLayoutPanel
             ThemeService.StyleFlat(b,
                 on ? ThemeService.KeyAssigned : ThemeService.KeyIdle,
                 on ? ThemeService.KeyAssignedText : null,
-                on ? ThemeService.KeyAssignedHover : null); // MK-27: зелёный не гаснет на ховере
+                on ? ThemeService.KeyAssignedHover : null);
         }
     }
 
