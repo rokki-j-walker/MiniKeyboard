@@ -133,7 +133,9 @@ public class MainForm : Form
         // справа: вкладки 40 + модификаторы 56 → каталогу 528
         ClientSize = new Size(1240, 770);
         MinimumSize = new Size(1100, 620);
-        StartPosition = FormStartPosition.CenterScreen;
+        // пусть Windows решает, где открывать окно (заказчик: не привязываться
+        // ко второму монитору — CenterScreen всегда центрировал на одном экране)
+        StartPosition = FormStartPosition.WindowsDefaultLocation;
         Font = new Font("Segoe UI", 9.75f);
         // 1px контрастная рамка (как у диалогов): форма = цвет рамки, Padding
         // отступает докинг-детей — окно не сливается с рабочим столом/окнами
