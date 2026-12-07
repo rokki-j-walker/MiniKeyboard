@@ -85,13 +85,35 @@ public sealed class KeyState
         return copy;
     }
 
-    /// <summary>Загрузить назначения из предустановки (текущее состояние сбрасывается).</summary>
+    /// <summary>
+    /// Загрузить назначения из предустановки (текущее состояние сбрасывается).
+    /// Старые подписи модификаторов («Ctrl», «Right Ctrl») мигрируют в L/R-имена.
+    /// </summary>
     public void LoadAll(Dictionary<int, Assignment> src)
     {
         _map.Clear();
-        foreach (var kv in src) _map[kv.Key] = kv.Value.Clone();
+        foreach (var kv in src)
+        {
+            var a = kv.Value.Clone();
+            for (int i = 0; i < a.FunCharCount && i < a.FunKeyChar.Length; i++)
+                a.FunKeyChar[i] = ModernizeModLabel(a.FunKeyChar[i]);
+            _map[kv.Key] = a;
+        }
         Buff[IxKeyNum] = 0;
         ClearAssignment();
+    }
+
+    /// <summary>Легаси-подписи модификаторов → явные L/R-имена (премоды до L/R).</summary>
+    private static string ModernizeModLabel(string s)
+    {
+        string t = s.TrimEnd('+');
+        return t switch
+        {
+            "Ctrl" => "LCtrl", "Shift" => "LShift", "Alt" => "LAlt", "Win" => "LWin",
+            "Right Ctrl" => "RCtrl", "Right Shift" => "RShift",
+            "Right Alt" => "RAlt", "Right Win" => "RWin",
+            _ => t,
+        };
     }
 
     /// <summary>Очистить назначение (Cancel в оригинале).</summary>
@@ -103,6 +125,37 @@ public sealed class KeyState
         CharNumCursor = IxChar;
     }
 
+    /// <summary>Метка текущего действия (пустая строка — действия нет).</summary>
+    private string ActionLabel()
+    {
+        foreach (var k in KeyChar)
+            if (!string.IsNullOrEmpty(k)) return k;
+        return "";
+    }
+
+    /// <summary>Сколько подписей действия в буфере (0 — действия нет).</summary>
+    private int ActionCount()
+    {
+        int n = 0;
+        foreach (var k in KeyChar)
+            if (!string.IsNullOrEmpty(k)) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// Убрать текущее действие, СОХРАНИВ модификаторы: байты данных обнуляются,
+    /// курсор/группа сбрасываются, тип становится «действия нет» (0).
+    /// Байт модификатора (IxFun) и подписи FunKeyChar не трогаются.
+    /// </summary>
+    private void ClearAction()
+    {
+        for (int i = IxChar; i < Buff.Length; i++) Buff[i] = 0;
+        for (int i = 0; i < KeyChar.Length; i++) KeyChar[i] = "";
+        CharNumCursor = IxChar;
+        Buff[IxGroup] = 0;
+        Buff[IxType] = 0;
+    }
+
     private void Restore(Assignment a)
     {
         Array.Copy(a.Buff, Buff, Buff.Length);
@@ -112,14 +165,22 @@ public sealed class KeyState
         CharNumCursor = a.CharNumCursor;
     }
 
-    /// <summary>Обычная клавиша/группа: код + подпись (аналог General_Char_Set).</summary>
+    /// <summary>
+    /// Обычная клавиша: ОДНО действие на кнопку — повторный клик по тому же
+    /// действию снимает его, клик по другому заменяет (модификаторы сохраняются).
+    /// Код + подпись — в первый слот данных (аналог General_Char_Set оригинала).
+    /// </summary>
     public void AddKey(byte code, string label, string? funLabel = null)
     {
-        Buff[IxType] |= 1;
+        // повторный клик по текущему действию — снять выбор
+        if (ActionCount() == 1 && ActionLabel() == label) { ClearAction(); return; }
+
+        ClearAction();      // новое действие заменяет старое (1 действие на кнопку)
+        Buff[IxType] = 1;
         Buff[CharNumCursor] = code;
         KeyChar[CharNumCursor - IxChar] = label;
         CharNumCursor += 2;
-        Buff[IxGroup]++;
+        Buff[IxGroup] = 1;
         if (funLabel is not null)
         {
             FunKeyChar[FunCharCount++] = funLabel;
@@ -127,28 +188,49 @@ public sealed class KeyState
     }
 
     /// <summary>
-    /// Модификатор (Ctrl/Shift/Alt/Win) — байт ПЕРЕД текущим слотом клавиши,
-    /// как оригинал: buff[KEY_Char_Num - 1] (курсор двигается только обычными клавишами).
+    /// Модификатор (LCtrl/RCtrl/Shift/…): повторный клик по той же кнопке
+    /// снимает выбор (маска и подпись убираются), новый — добавляет;
+    /// модификаторов может быть несколько, и они НЕ зависят от действия.
+    /// Бит пишется ВСЕГДА в байт IxFun (перед первым кодом клавиши): кадр 1
+    /// группы отправляет именно его — писать в CharNumCursor-1 после действия
+    /// значило бы маску во второй слот, который на устройство не уходит.
+    /// Тип (IxType) модификатор не трогает — тип описывает только действие.
     /// </summary>
     public void AddModifier(byte mask, string label)
     {
-        Buff[IxType] |= 1;
-        Buff[CharNumCursor - 1] |= mask;
-        // без хвостового «+»: подписи склеиваются через «+» («Ctrl+C», а не «Ctrl++C»),
+        string id = label.TrimEnd('+');
+
+        // повторный клик — снять модификатор
+        for (int i = 0; i < FunCharCount; i++)
+        {
+            if (FunKeyChar[i] != id) continue;
+            for (int j = i; j < FunCharCount - 1; j++) FunKeyChar[j] = FunKeyChar[j + 1];
+            FunCharCount--;
+            FunKeyChar[FunCharCount] = "";
+            Buff[IxFun] &= (byte)~mask;
+            return;
+        }
+
+        // без хвостового «+»: подписи склеиваются через «+» («LCtrl+C», а не «LCtrl++C»),
         // и метка совпадает с id кнопки каталога для подсветки
-        FunKeyChar[FunCharCount++] = label.TrimEnd('+');
+        Buff[IxFun] |= mask;
+        FunKeyChar[FunCharCount++] = id;
     }
 
     /// <summary>ReportID с проба устройства (0/2/3) — влияет на коды медиа (как KeyParam.ReportID).</summary>
     public byte ReportId { get; set; } = 3;
 
     /// <summary>
-    /// Медиа (тип |= 2): код и слот зависят от ReportID — точно как MULKey оригинала
+    /// Медиа (тип = 2): код и слот зависят от ReportID — точно как MULKey оригинала
     /// (например Play: rid0→buff[5]=64, rid2→buff[6]=4, rid3→buff[5]=205).
+    /// Повторный клик по тому же действию снимает его, другое действие заменяет.
     /// </summary>
     public void AddMedia(byte code0, int off0, byte code2, int off2, byte code3, string label)
     {
-        Buff[IxType] |= 2;
+        if (ActionCount() == 1 && ActionLabel() == label) { ClearAction(); return; }
+
+        ClearAction();      // 1 действие на кнопку
+        Buff[IxType] = 2;
         if (ReportId == 0) Buff[IxChar + off0] = code0;
         else if (ReportId == 2) Buff[IxChar + off2] = code2;
         else Buff[IxChar] = code3;
@@ -156,12 +238,16 @@ public sealed class KeyState
     }
 
     /// <summary>
-    /// Мышь (тип |= 3): пишет только переданные байты (как оригинал —
+    /// Мышь (тип = 3): пишет только переданные байты (как оригинал —
     /// кнопки/колесо 4 байта, с модификатором 5-й).
+    /// Повторный клик по тому же действию снимает его, другое действие заменяет.
     /// </summary>
     public void AddMouse(byte[] bytes, string label)
     {
-        Buff[IxType] |= 3;
+        if (ActionCount() == 1 && ActionLabel() == label) { ClearAction(); return; }
+
+        ClearAction();      // 1 действие на кнопку
+        Buff[IxType] = 3;
         for (int i = 0; i < bytes.Length; i++) Buff[IxChar + i] = bytes[i];
         KeyChar[0] = label;
     }

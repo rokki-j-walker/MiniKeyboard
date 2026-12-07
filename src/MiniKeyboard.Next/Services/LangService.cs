@@ -82,6 +82,8 @@ public static class LangService
         ["Not connected"] = "Not connected",
         ["Download"] = "Write",
         ["Cancel"] = "Cancel",
+        ["Reset"] = "Reset",
+        ["Clear"] = "Clear",
         ["Led1"] = "Backlight 1",
         ["Led2"] = "Backlight 2",
         ["Led3"] = "Backlight 3",

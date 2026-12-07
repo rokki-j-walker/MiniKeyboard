@@ -51,5 +51,7 @@
   "Packet": "Пакет",
   "Led written": "Подсветка записана",
   "Nothing to write": "Нет назначений",
-  "Unsaved assignments. Save them as a preset?": "Есть несохранённые назначения — сохранить их пресетом?"
+  "Unsaved assignments. Save them as a preset?": "Есть несохранённые назначения — сохранить их пресетом?",
+  "Reset": "Сброс",
+  "Clear": "Очистить"
 }

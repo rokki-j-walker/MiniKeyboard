@@ -9,7 +9,8 @@ namespace MiniKeyboard.Next;
 /// Главное окно:
 /// шапка — список устройств + статус слева, предустановки/тема/язык справа;
 /// слева — блок KEY1–16 и крутилки K1–K3 (на кнопках видно назначенное действие);
-/// справа — вкладки команд + каталог; подвал — Led1–3 (подсветка) слева, Download/Cancel справа.
+/// справа — вкладки команд + каталог; подвал — Led1–3 (подсветка) слева,
+/// Очистить / Сброс / Записать справа.
 /// Клик по слою сразу пишется на устройство (окно с прогрессбаром).
 /// </summary>
 public class MainForm : Form
@@ -42,6 +43,12 @@ public class MainForm : Form
 
     /// <summary>Есть изменения назначений, не сохранённые в пресет.</summary>
     private bool _assignmentsDirty;
+
+    /// <summary>
+    /// База для кнопки «Сброс»: снимок последнего загруженного/сохранённого
+    /// пресета в этой сессии. null — пресета не было, «Сброс» чистит всё.
+    /// </summary>
+    private Dictionary<int, Assignment>? _baseline;
 
     private readonly ComboBox _themeCombo = new()
     {
@@ -97,7 +104,8 @@ public class MainForm : Form
     private readonly Button[] _ledButtons = new Button[3];
     private int _currentLed = 1;
     private readonly Button _download = new();
-    private readonly Button _cancel = new();
+    private readonly Button _reset = new();    // «Сброс» — откат к базе-пресету
+    private readonly Button _clear = new();    // «Очистить» — сбросить всё сразу
     private readonly Label _flashLabel = new() { AutoSize = true, Visible = false, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
 
     // ================= Прочее =================
@@ -363,14 +371,20 @@ public class MainForm : Form
         _download.Location = new Point(ClientSize.Width - 12 - _download.Width, 11);
         _download.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _download.Click += (_, _) => OnDownload();
-        _cancel.Size = new Size(110, 36);
-        _cancel.Location = new Point(_download.Location.X - 8 - _cancel.Width, 11);
-        _cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _cancel.Click += (_, _) => OnCancel();
+        // порядок справа налево: Записать → Сброс → Очистить
+        _reset.Size = new Size(110, 36);
+        _reset.Location = new Point(_download.Location.X - 8 - _reset.Width, 11);
+        _reset.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _reset.Click += (_, _) => OnReset();
+        _clear.Size = new Size(110, 36);
+        _clear.Location = new Point(_reset.Location.X - 8 - _clear.Width, 11);
+        _clear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _clear.Click += (_, _) => OnClear();
 
         _flashLabel.Location = new Point(392, 19); // после кнопок «Подсветка» шириной 116
         footer.Controls.Add(_download);
-        footer.Controls.Add(_cancel);
+        footer.Controls.Add(_reset);
+        footer.Controls.Add(_clear);
         footer.Controls.Add(_flashLabel);
         Controls.Add(footer);
 
@@ -713,6 +727,7 @@ public class MainForm : Form
         foreach (var kv in preset.Keys)
             if (int.TryParse(kv.Key, out int k)) map[k] = kv.Value;
         _state.LoadAll(map);
+        _baseline = _state.SnapshotAll(); // база для «Сброс» — состояние пресета
         UpdateKeyLabels();
         RefreshAssignment();
         _assignmentsDirty = false; // загружено из пресета
@@ -743,6 +758,7 @@ public class MainForm : Form
         var preset = new Preset { Name = name };
         foreach (var kv in _state.SnapshotAll()) preset.Keys[kv.Key.ToString()] = kv.Value;
         PresetService.Put(CurrentDeviceType(), preset);
+        _baseline = _state.SnapshotAll(); // база для «Сброс» — что только что сохранили
         RefreshPresets();
         _comboGuard = true;
         _presetCombo.SelectedItem = name;
@@ -942,14 +958,26 @@ public class MainForm : Form
         ShowFlash(ok);
     }
 
-    private void OnCancel()
+    /// <summary>
+    /// «Сброс» — откат к последнему сохранённому состоянию (база-пресет сессии):
+    /// база фиксируется при загрузке и при сохранении пресета. Базы нет
+    /// (пресет не сохранялся) — просто сбросить всё.
+    /// </summary>
+    private void OnReset()
     {
-        if (_state.SelectedKey == 0) return;
-        _state.ClearAssignment();
-        _state.Commit();
+        _state.LoadAll(_baseline ?? new Dictionary<int, Assignment>());
+        _assignmentsDirty = false; // вернулись к базе (или в пустое состояние)
+        UpdateKeyLabels();         // подписи и цвета перерисуются сами
+        RefreshAssignment();       // подсветка каталога обновится
+    }
+
+    /// <summary>«Очистить» — сразу сбросить ВСЕ назначения (все кнопки).</summary>
+    private void OnClear()
+    {
+        _state.LoadAll(new Dictionary<int, Assignment>());
         _assignmentsDirty = true; // очистка — тоже изменение
-        UpdateKeyLabels();      // подписи и цвета перерисуются сами
-        RefreshAssignment();    // подсветка каталога снимется
+        UpdateKeyLabels();
+        RefreshAssignment();
     }
 
     private void ShowFlash(bool ok, string? custom = null)
@@ -1059,7 +1087,8 @@ public class MainForm : Form
                     i == _tabIndex ? ThemeService.AccentHover : null);
 
         ThemeService.StyleAccent(_download);
-        ThemeService.StyleFlat(_cancel, ThemeService.KeyIdle);
+        ThemeService.StyleFlat(_reset, ThemeService.KeyIdle);
+        ThemeService.StyleFlat(_clear, ThemeService.KeyIdle);
         UpdateLedButtons();
 
         foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
@@ -1097,7 +1126,8 @@ public class MainForm : Form
         _presetCreate.Text = LangService.T("Create");
         _presetDelete.Text = LangService.T("Delete");
         _download.Text = LangService.T("Download");
-        _cancel.Text = LangService.T("Cancel");
+        _reset.Text = LangService.T("Reset");
+        _clear.Text = LangService.T("Clear");
         for (int i = 0; i < _ledButtons.Length; i++)
             _ledButtons[i].Text = LangService.T($"Led{i + 1}");
         for (int i = 0; i < _tabButtons.Length; i++)
