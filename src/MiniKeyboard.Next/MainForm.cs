@@ -45,31 +45,17 @@ public class MainForm : Form
     private bool _assignmentsDirty;
 
     /// <summary>
-    /// База для кнопки «Сброс»: снимок последнего загруженного/сохранённого
-    /// пресета в этой сессии. null — пресета не было, «Сброс» чистит всё.
+    /// База для кнопки «Сброс»: последний загруженный/сохранённый пресет
+    /// (вместе со слоями). null — пресета не было, «Сброс» чистит всё.
     /// </summary>
-    private Dictionary<int, Assignment>? _baseline;
-
-    private readonly ComboBox _themeCombo = new()
-    {
-        DropDownStyle = ComboBoxStyle.DropDownList,
-        Width = 120,
-        Anchor = AnchorStyles.Top | AnchorStyles.Right,
-    };
-    private readonly ComboBox _langCombo = new()
-    {
-        DropDownStyle = ComboBoxStyle.DropDownList,
-        Width = 90,
-        Anchor = AnchorStyles.Top | AnchorStyles.Right,
-    };
+    private Preset? _baseline;
 
     // ================= Кастомный title bar =================
-    // высота 36 вместо32: комбо темы/языка (естественная высота 30 под шрифт 9.75)
-    // не влезали в 32 и обрезались снизу; Height комбо не держится —
-    // ComboBox DropDownList сбрасывает высоту под шрифт при наследовании.
+    // высота 36 под кнопки-глифы; тема/язык живут в окне настроек (шестерёнка)
     private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
     private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 10) };
     private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 9), Text = "MINI KeyBoard" };
+    private readonly Button _btnSettings = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnMin = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnMax = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnClose = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -97,6 +83,17 @@ public class MainForm : Form
     /// <summary>Кэш страниц каталога: не пересоздаём при переключении вкладок.</summary>
     private readonly Dictionary<int, BasePage> _pageCache = new();
 
+    // ================= Слои: карточка над вкладками =================
+    // 3 кнопки слоёв + галочка «Разрешить слой» справа. Слой = под-пресет
+    // назначений внутри пресета (к подсветке не имеет отношения).
+    private readonly Panel _layerBar = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 7, 6, 0) };
+    private readonly Button[] _layerButtons = new Button[LayerService.Count];
+    private readonly CheckBox _layerEnabled = new()
+    {
+        AutoSize = true,
+        Text = "",   // задаётся в ApplyLanguage
+    };
+
     // ================= Постоянный блок модификаторов =================
     private FunPage? _mods;
 
@@ -117,6 +114,16 @@ public class MainForm : Form
     /// <summary>Общий мелкий шрифт кнопок KEY/K:25 кнопок не плодят GDI-шрифты.</summary>
     private static readonly Font KeyFont = new("Segoe UI", 8.25f);
 
+    // ================= Трей =================
+    /// <summary>Стартовать свёрнутым в трей (из Program: автозагрузка + галочка).</summary>
+    public bool StartInTray { get; set; }
+
+    /// <summary>Иконка в трее — видна всегда, пока работает приложение.</summary>
+    private NotifyIcon? _tray;
+
+    /// <summary>Пункты меню трея — обновляются при смене языка.</summary>
+    private ToolStripMenuItem? _trayRestore, _trayExit;
+
     public MainForm()
     {
         Text = "MINI KeyBoard";
@@ -129,6 +136,9 @@ public class MainForm : Form
         MinimumSize = new Size(1100, 620);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.75f);
+        // 1px контрастная рамка (как у диалогов): форма = цвет рамки, Padding
+        // отступает докинг-детей — окно не сливается с рабочим столом/окнами
+        Padding = new Padding(1);
 
         BuildUi();
         ApplyTheme();
@@ -138,7 +148,23 @@ public class MainForm : Form
         ThemeService.Changed += ApplyTheme;
         _poll.Tick += (_, _) => PollDevice();
         _poll.Start();
-        Load += (_, _) => ConnectDevice();
+        Load += (_, _) =>
+        {
+            ConnectDevice();
+            if (StartInTray)
+            {
+                // WinForms показывает форму после Load: гасим сразу (прозрачность — без
+                // мелькания), скрываем после первого кадра; кнопки в панели задач нет
+                Opacity = 0;
+                ShowInTaskbar = false;
+                BeginInvoke(new Action(Hide));
+            }
+            // глобальная горячая клавиша слоя — регистрируем после создания handle
+            HotkeyService.Register(Handle);
+            HotkeyService.Pressed += OnLayerHotkey;
+        };
+        BuildTray();
+        FormClosed += (_, _) => _tray?.Dispose();
         FormClosing += (_, e) =>
         {
 
@@ -158,6 +184,10 @@ public class MainForm : Form
             }
             _poll.Stop();
             _hid.Dispose();
+            HotkeyService.Unregister();
+            HotkeyService.Pressed -= OnLayerHotkey;
+            // запомнить назначения текущего слоя при выходе
+            LayerService.StoreCurrent(_state.SnapshotAll());
         };
     }
 
@@ -175,7 +205,7 @@ public class MainForm : Form
     private void BuildUi()
     {
         // ---- ComboBox: owner-draw в цветах темы ----
-        foreach (var cb in new[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
+        foreach (var cb in new[] { _deviceCombo, _presetCombo })
             ThemeService.StyleCombo(cb);
 
         // ---- кастомный title bar ----
@@ -192,24 +222,15 @@ public class MainForm : Form
         _btnMax.Location = new Point(tb - _btnMax.Width, 0);
         tb -= _btnMax.Width;
         _btnMin.Location = new Point(tb - _btnMin.Width, 0);
-        tb -= _btnMin.Width + 10;
-        _langCombo.Location = new Point(tb - _langCombo.Width, 3); // по центру title bar 36 (комбо 30)
-        tb -= _langCombo.Width + 8;
-        _themeCombo.Location = new Point(tb - _themeCombo.Width, 3);
+        tb -= _btnMin.Width;
+        // слева от кнопок управления окном — кнопка настроек
+        _btnSettings.Location = new Point(tb - _btnSettings.Width, 0);
 
-        _themeCombo.SelectedIndexChanged += (_, _) =>
-        {
-            if (_comboGuard) return;
-            ThemeService.Set(_themeCombo.SelectedIndex == 0 ? ThemeService.Kind.Light : ThemeService.Kind.Dark);
-        };
-        _langCombo.SelectedIndexChanged += (_, _) =>
-        {
-            if (_comboGuard) return;
-            if (_langCombo.SelectedItem is string s && s != LangService.Current) LangService.SetLanguage(s);
-        };
+        _btnSettings.Click += (_, _) => SettingsForm.Open(this);
+
         _titleBar.Controls.AddRange(new Control[]
         {
-            _titleIcon, _titleLabel, _themeCombo, _langCombo, _btnMin, _btnMax, _btnClose,
+            _titleIcon, _titleLabel, _btnSettings, _btnMin, _btnMax, _btnClose,
         });
 
         // ---- шапка (Dock=Top, под title bar) ----
@@ -323,6 +344,9 @@ public class MainForm : Form
         }
         LayoutTabs();
 
+        // ---- карточка слоёв над вкладками ----
+        BuildLayerBar();
+
         var split = new SplitContainer
         {
             // Size до SplitterDistance — иначе 350 сожмётся до ширины дефолтного сплита (150)
@@ -339,10 +363,12 @@ public class MainForm : Form
         _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 56 };
 
         // в правой панели: сначала Fill (каталог), затем Top (вкладки) и Bottom (модификаторы) —
-        // докинг идёт в обратном порядке добавления, Fill должен быть первым
+        // докинг идёт в обратном порядке добавления, Fill должен быть первым.
+        // _layerBar — последней: она займёт самый верх (над вкладками).
         split.Panel2.Controls.Add(_pageHost);
         split.Panel2.Controls.Add(_tabs);
         split.Panel2.Controls.Add(_mods);
+        split.Panel2.Controls.Add(_layerBar);
         // порядок докинга формы: сначала Fill (сплит), затем Top/Bottom — шапка и подвал не «съедают» сплит
         Controls.Add(split);
         Controls.Add(header);
@@ -405,7 +431,7 @@ public class MainForm : Form
     /// <summary>Кнопки свернуть/развернуть/закрыть в кастомном заголовке.</summary>
     private void BuildTitleButtons()
     {
-        foreach (var b in new[] { _btnMin, _btnMax, _btnClose })
+        foreach (var b in new[] { _btnSettings, _btnMin, _btnMax, _btnClose })
         {
             b.Text = "";
             b.FlatAppearance.BorderSize = 0;
@@ -418,17 +444,28 @@ public class MainForm : Form
         _btnClose.FlatAppearance.MouseOverBackColor = ThemeService.Danger;
         _btnClose.ForeColor = ThemeService.Text;
 
+        _btnSettings.Paint += (_, e) => DrawGearGlyph(e.Graphics, _btnSettings);
         _btnMin.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMin, GlyphKind.Min);
         _btnMax.Paint += (_, e) => DrawGlyph(e.Graphics, _btnMax,
             WindowState == FormWindowState.Maximized ? GlyphKind.Restore : GlyphKind.Max);
         _btnClose.Paint += (_, e) => DrawGlyph(e.Graphics, _btnClose, GlyphKind.Close);
 
-        _btnMin.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _btnMin.Click += (_, _) =>
+        {
+            // переназначение в настройках: «Свернуть» → трей (иначе — панель задач)
+            if (SettingsService.TrayOnMinimize) ToTray();
+            else WindowState = FormWindowState.Minimized;
+        };
         _btnMax.Click += (_, _) =>
             WindowState = WindowState == FormWindowState.Maximized
                 ? FormWindowState.Normal
                 : FormWindowState.Maximized;
-        _btnClose.Click += (_, _) => Close();
+        _btnClose.Click += (_, _) =>
+        {
+            // переназначение в настройках: «Закрыть» → трей (выход — из меню иконки)
+            if (SettingsService.TrayOnClose) ToTray();
+            else Close();
+        };
 
         // перетаскивание окна за заголовок
         foreach (var c in new Control[] { _titleBar, _titleLabel, _titleIcon })
@@ -478,6 +515,68 @@ public class MainForm : Form
                 g.DrawLine(pen, cx + 5, cy - 5, cx - 5, cy + 5);
                 break;
         }
+    }
+
+    /// <summary>Глиф настроек (шестерёнка): окружность + зубья + отверстие.</summary>
+    private static void DrawGearGlyph(Graphics g, Button b)
+    {
+        var color = b.ForeColor;
+        int cx = b.Width / 2, cy = b.Height / 2;
+        using var pen = new Pen(color, 1.2f);
+        g.DrawEllipse(pen, cx - 6, cy - 6, 12, 12);          // корпус
+        g.DrawEllipse(pen, cx - 2, cy - 2, 4, 4);            // отверстие
+        for (int i = 0; i < 8; i++)                          // зубья
+        {
+            double a = i * Math.PI / 4;
+            g.DrawLine(pen,
+                cx + (float)(Math.Cos(a) * 6), cy + (float)(Math.Sin(a) * 6),
+                cx + (float)(Math.Cos(a) * 9), cy + (float)(Math.Sin(a) * 9));
+        }
+    }
+
+    // ================= Трей =================
+
+    /// <summary>
+    /// Иконка в трее: видна всегда, пока работает приложение.
+    /// Двойной клик — восстановить; контекстное меню — Восстановить/Выход.
+    /// </summary>
+    private void BuildTray()
+    {
+        var menu = new ContextMenuStrip();
+        _trayRestore = new ToolStripMenuItem(LangService.T("Restore"));
+        _trayRestore.Click += (_, _) => RestoreFromTray();
+        _trayExit = new ToolStripMenuItem(LangService.T("Exit"));
+        _trayExit.Click += (_, _) => Close();   // FormClosing — штатный вопрос о сохранении
+        menu.Items.Add(_trayRestore);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(_trayExit);
+
+        _tray = new NotifyIcon
+        {
+            Icon = Icon ?? SystemIcons.Application,
+            Text = Text,
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    /// <summary>Свернуть окно в трей (окно скрыто, приложение живёт).</summary>
+    private void ToTray()
+    {
+        Hide();
+        WindowState = FormWindowState.Normal; // чтобы восстановление было «обычным»
+    }
+
+    /// <summary>Восстановить окно из трея.</summary>
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;   // могло быть выключено при старте в трее
+        Opacity = 1;
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+        BringToFront();
     }
 
     private enum PresetGlyph { Save, Create, Delete }
@@ -571,6 +670,8 @@ public class MainForm : Form
     /// </summary>
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x0312) HotkeyService.Process((uint)(long)m.WParam); // WM_HOTKEY — глобальная клавиша слоя
+
         if (m.Msg == NativeMethods.WM_NCHITTEST && WindowState == FormWindowState.Normal)
         {
             base.WndProc(ref m);
@@ -723,13 +824,13 @@ public class MainForm : Form
         if (_presetCombo.SelectedItem is not string name) return;
         var preset = PresetService.Get(CurrentDeviceType(), name);
         if (preset is null) return;
-        var map = new Dictionary<int, Assignment>();
-        foreach (var kv in preset.Keys)
-            if (int.TryParse(kv.Key, out int k)) map[k] = kv.Value;
-        _state.LoadAll(map);
-        _baseline = _state.SnapshotAll(); // база для «Сброс» — состояние пресета
+        LayerService.LoadFrom(preset);                       // слои пресета (+легаси-миграция)
+        _state.LoadAll(LayerService.AssignmentsOf(LayerService.Current));
+        _baseline = new Preset { Name = preset.Name };        // база «Сброса» — вместе со слоями (копия)
+        LayerService.ApplyTo(_baseline);
         UpdateKeyLabels();
         RefreshAssignment();
+        UpdateLayerBar();
         _assignmentsDirty = false; // загружено из пресета
         ShowFlash(true, LangService.T("Preset loaded"));
     }
@@ -755,10 +856,12 @@ public class MainForm : Form
 
     private void SavePreset(string name)
     {
+        LayerService.StoreCurrent(_state.SnapshotAll()); // слои запоминают текущую правку
         var preset = new Preset { Name = name };
-        foreach (var kv in _state.SnapshotAll()) preset.Keys[kv.Key.ToString()] = kv.Value;
+        LayerService.ApplyTo(preset);                    // активный слой + все слои (включая выключенные)
         PresetService.Put(CurrentDeviceType(), preset);
-        _baseline = _state.SnapshotAll(); // база для «Сброс» — что только что сохранили
+        _baseline = new Preset { Name = name };           // база «Сброса» — копия только что сохранённого
+        LayerService.ApplyTo(_baseline);
         RefreshPresets();
         _comboGuard = true;
         _presetCombo.SelectedItem = name;
@@ -916,15 +1019,12 @@ public class MainForm : Form
     }
 
     /// <summary>
-    /// «Записать» — заливает ВСЕ назначенные кнопки, а не только выбранную
-    ///. Обходим слоты с назначением
-    /// по номеру, собираем их пакеты в одну заливку с общим прогрессом.
+    /// Собрать план «Записать» для всех назначенных кнопок (текущий слой):
+    /// обходим слоты с непустым назначением по номеру.
+    /// null — нечего заливать.
     /// </summary>
-    private void OnDownload()
+    private List<byte[]>? BuildFlashPlan()
     {
-        if (!_hid.IsConnected) { ShowFlash(false); return; }
-
-        // все слоты с непустым назначением (текущий буфер тоже коммитится)
         var all = _state.SnapshotAll();
         var buffs = new List<byte[]>();
         foreach (var kv in all)
@@ -938,24 +1038,62 @@ public class MainForm : Form
             var pkts = BuildDownloadPackets(b);
             if (pkts is not null) plan.AddRange(pkts);
         }
-        if (plan.Count == 0)
+        return plan.Count == 0 ? null : plan;
+    }
+
+    /// <summary>Записать пакеты плана; report — прогресс (null — тихо).</summary>
+    private bool WritePlan(List<byte[]> plan, Action<int, string>? report)
+    {
+        byte reportId = _state.ReportId;
+        for (int i = 0; i < plan.Count; i++)
+        {
+            report?.Invoke((i + 1) * 100 / plan.Count,
+                $"{LangService.T("Packet")} {i + 1}/{plan.Count}");
+            if (!_hid.Write(reportId, plan[i])) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// «Записать» — заливает ВСЕ назначенные кнопки (текущий слой),
+    /// одной операцией с общим прогрессом.
+    /// </summary>
+    private void OnDownload()
+    {
+        if (!_hid.IsConnected) { ShowFlash(false); return; }
+
+        var plan = BuildFlashPlan();
+        if (plan is null)
         {
             ShowFlash(false, LangService.T("Nothing to write"));
             return;
         }
 
-        byte reportId = _state.ReportId;
-        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
-        {
-            for (int i = 0; i < plan.Count; i++)
-            {
-                report((i + 1) * 100 / plan.Count,
-                    $"{LangService.T("Packet")} {i + 1}/{plan.Count}");
-                if (!_hid.Write(reportId, plan[i])) return false;
-            }
-            return true;
-        });
+        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report => WritePlan(plan, report));
         ShowFlash(ok);
+    }
+
+    /// <summary>
+    /// Нажата глобальная горячая клавиша слоя: циклическое переключение на
+    /// следующий РАЗРЕШЁННЫЙ слой + тихая заливка нового слоя на прибор.
+    /// </summary>
+    private void OnLayerHotkey()
+    {
+        if (IsDisposed) return;
+        // WM_HOTKEY приходит в UI-поток окна — Invoke не нужен
+        int next = LayerService.NextEnabled();
+        if (next == 0) return;
+        if (!SwitchLayer(next)) return;
+        FlashLayerSilently();
+    }
+
+    /// <summary>Тихая заливка текущего слоя (без модального прогресса — окно может быть в трее).</summary>
+    private void FlashLayerSilently()
+    {
+        if (!_hid.IsConnected) return;
+        var plan = BuildFlashPlan();
+        if (plan is null) return;               // пустой слой — нечего заливать
+        ShowFlash(WritePlan(plan, null));
     }
 
     /// <summary>
@@ -965,19 +1103,26 @@ public class MainForm : Form
     /// </summary>
     private void OnReset()
     {
-        _state.LoadAll(_baseline ?? new Dictionary<int, Assignment>());
+        if (_baseline is not null)
+            LayerService.LoadFrom(_baseline);   // откат слоёв к базе-пресету (копиями)
+        else
+            LayerService.ResetDefaults();       // пресета не было — сбросить всё
+        _state.LoadAll(LayerService.AssignmentsOf(LayerService.Current));
         _assignmentsDirty = false; // вернулись к базе (или в пустое состояние)
         UpdateKeyLabels();         // подписи и цвета перерисуются сами
         RefreshAssignment();       // подсветка каталога обновится
+        UpdateLayerBar();
     }
 
-    /// <summary>«Очистить» — сразу сбросить ВСЕ назначения (все кнопки).</summary>
+    /// <summary>«Очистить» — сразу сбросить ВСЕ назначения: все слои пресета + текущий вид.</summary>
     private void OnClear()
     {
+        LayerService.ResetDefaults();
         _state.LoadAll(new Dictionary<int, Assignment>());
         _assignmentsDirty = true; // очистка — тоже изменение
         UpdateKeyLabels();
         RefreshAssignment();
+        UpdateLayerBar();
     }
 
     private void ShowFlash(bool ok, string? custom = null)
@@ -986,6 +1131,100 @@ public class MainForm : Form
         _flashLabel.ForeColor = ok ? ThemeService.Success : ThemeService.Danger;
         _flashLabel.Visible = true;
         _flashTicks = 6; // ~6 с
+    }
+
+    // ================= Слои =================
+
+    /// <summary>
+    /// Карточка слоёв над вкладками: 3 кнопки (текущая — акцентная заливка +
+    /// зелёное подчёркивание снизу; выключенные — приглушённый текст) +
+    /// галочка «Разрешить слой» справа (действует на выбранный слой).
+    /// </summary>
+    private void BuildLayerBar()
+    {
+        for (int i = 0; i < LayerService.Count; i++)
+        {
+            int idx = i + 1;
+            var b = new Button
+            {
+                Size = new Size(90, 30),
+                Location = new Point(6 + i * 98, 7),
+                TabStop = false,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+            };
+            b.Click += (_, _) => SwitchLayer(idx);
+            // кнопка ВЫБРАННОГО слоя — зелёная полоска снизу
+            b.Paint += (_, e) =>
+            {
+                if (idx == LayerService.Current)
+                {
+                    using var brush = new SolidBrush(ThemeService.Success);
+                    e.Graphics.FillRectangle(brush, 0, b.ClientSize.Height - 3, b.ClientSize.Width, 3);
+                }
+            };
+            _layerButtons[i] = b;
+            _layerBar.Controls.Add(b);
+        }
+        _layerEnabled.Location = new Point(700, 12);
+        _layerEnabled.CheckedChanged += (_, _) =>
+        {
+            if (_comboGuard) return;
+            LayerService.SetEnabled(LayerService.Current, _layerEnabled.Checked);
+            UpdateLayerBar();
+        };
+        _layerBar.Controls.Add(_layerEnabled);
+        // Anchor=Right на докинг-панели считает от ширины в момент добавления
+        // (до докинга) и «уезжает» за пределы окна — позиционируем сами при ресайзе
+        _layerBar.Resize += (_, _) => PlaceLayerCheck();
+        PlaceLayerCheck();
+        UpdateLayerBar();
+    }
+
+    /// <summary>Прижать галочку «Разрешить слой» к правому краю панели слоёв.</summary>
+    private void PlaceLayerCheck()
+    {
+        _layerEnabled.Location = new Point(
+            Math.Max(_layerBar.ClientSize.Width - _layerEnabled.Width - 16, 320), 12);
+    }
+
+    /// <summary>
+    /// Переключить слой (клик по кнопке — только редактор; на устройство слой
+    /// уходит по горячей клавише и по «Записать»). false — тот же слой.
+    /// </summary>
+    private bool SwitchLayer(int index)
+    {
+        if (!LayerService.SwitchTo(index, _state.SnapshotAll())) return false; // тот же слой
+        _state.LoadAll(LayerService.AssignmentsOf(index));
+        UpdateKeyLabels();
+        RefreshAssignment();
+        UpdateLayerBar();
+        SetStatus(_hid.IsConnected); // статус не менялся, но на всякий случай перерисовать
+        return true;
+    }
+
+    /// <summary>Перерисовать кнопки слоёв и галочку по текущему состоянию LayerService.</summary>
+    private void UpdateLayerBar()
+    {
+        _comboGuard = true;
+        for (int i = 0; i < _layerButtons.Length; i++)
+        {
+            int n = i + 1;
+            bool current = n == LayerService.Current;
+            bool enabled = LayerService.IsEnabled(n);
+            var b = _layerButtons[i];
+            b.Text = LangService.T($"Layer {n}");
+            // выключенный слой — приглушённый текст; текущий — акцентная заливка
+            ThemeService.StyleFlat(b,
+                current ? ThemeService.KeySelected : ThemeService.MenuBg,
+                !enabled ? ThemeService.TextSecondary
+                    : current ? ThemeService.KeySelectedText : ThemeService.Text,
+                current ? ThemeService.AccentHover : null);
+            b.Invalidate(); // перерисовать зелёную полоску выбранного слоя
+        }
+        _layerEnabled.Text = LangService.T("Allow layer");
+        _layerEnabled.Checked = LayerService.IsEnabled(LayerService.Current);
+        _comboGuard = false;
     }
 
     // ================= Страницы =================
@@ -1041,6 +1280,7 @@ public class MainForm : Form
     private void OnPageChanged()
     {
         _assignmentsDirty = true; // любое изменение назначения
+        LayerService.StoreCurrent(_state.SnapshotAll()); // слой запоминает правку сразу
         UpdateKeyLabels();
         RefreshAssignment();
     }
@@ -1065,7 +1305,7 @@ public class MainForm : Form
     private void ApplyTheme()
     {
         ThemeService.Apply(this);
-        BackColor = ThemeService.WindowBg;
+        BackColor = ThemeService.TextSecondary; // цвет контрастной рамки (1px через Padding)
 
         _grpKeys.BackColor = ThemeService.WindowBg;
         _grpKeys.ForeColor = ThemeService.Text;
@@ -1091,7 +1331,7 @@ public class MainForm : Form
         ThemeService.StyleFlat(_clear, ThemeService.KeyIdle);
         UpdateLedButtons();
 
-        foreach (var c in new Control[] { _deviceCombo, _presetCombo, _themeCombo, _langCombo })
+        foreach (var c in new Control[] { _deviceCombo, _presetCombo })
             ThemeService.ApplyComboTheme((ComboBox)c);
         foreach (var b in new[] { _presetSave, _presetCreate, _presetDelete })
             ThemeService.StyleFlat(b, ThemeService.KeyIdle);
@@ -1101,7 +1341,7 @@ public class MainForm : Form
         // ---- title bar ----
         _titleBar.BackColor = ThemeService.MenuBg;
         _titleLabel.ForeColor = ThemeService.Text;
-        foreach (var b in new[] { _btnMin, _btnMax, _btnClose })
+        foreach (var b in new[] { _btnSettings, _btnMin, _btnMax, _btnClose })
         {
             b.BackColor = ThemeService.MenuBg;
             b.ForeColor = ThemeService.Text;
@@ -1112,6 +1352,7 @@ public class MainForm : Form
 
         _page?.ApplyTheme();
         _mods?.ApplyTheme();
+        UpdateLayerBar();   // кнопки слоёв в цветах темы
         RefreshAssignment(); // вернуть подсветку каталога после перекраски
     }
 
@@ -1142,17 +1383,10 @@ public class MainForm : Form
         _page?.ApplyLanguage();
         _mods?.ApplyLanguage();
         UpdateKeyLabels();
+        UpdateLayerBar(); // подписи кнопок слоёв и галочки
 
-        // ---- списки темы и языка (ComboBox вместо кнопки, ) ----
-        _comboGuard = true;
-        _themeCombo.Items.Clear();
-        _themeCombo.Items.Add(LangService.T("Light"));
-        _themeCombo.Items.Add(LangService.T("Dark"));
-        _themeCombo.SelectedIndex = ThemeService.Current == ThemeService.Kind.Light ? 0 : 1;
-
-        _langCombo.Items.Clear();
-        foreach (var code in LangService.Available()) _langCombo.Items.Add(code);
-        _langCombo.SelectedItem = LangService.Current;
-        _comboGuard = false;
+        // ---- пункты меню трея ----
+        if (_trayRestore is not null) _trayRestore.Text = LangService.T("Restore");
+        if (_trayExit is not null) _trayExit.Text = LangService.T("Exit");
     }
 }

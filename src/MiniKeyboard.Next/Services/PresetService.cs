@@ -82,6 +82,10 @@ public static class PresetService
 public sealed class Preset
 {
     public string Name { get; set; } = "";
-    /// <summary>Назначения: номер кнопки → снимок (ключи в JSON — строки).</summary>
+    /// <summary>Назначения: номер кнопки → снимок (ЛЕГАСИ: формат без слоёв; читается в LayerService.LoadFrom).</summary>
     public Dictionary<string, Core.Assignment> Keys { get; set; } = new();
+    /// <summary>Активный слой при загрузке пресета (1..3).</summary>
+    public int Current { get; set; } = 1;
+    /// <summary>Слои пресета: "1"/"2"/"3" → состояние слоя (назначения + включён ли).</summary>
+    public Dictionary<string, Services.LayerService.Layer> Layers { get; set; } = new();
 }

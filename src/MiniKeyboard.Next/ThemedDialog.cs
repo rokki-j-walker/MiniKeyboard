@@ -9,8 +9,10 @@ namespace MiniKeyboard.Next;
 /// </summary>
 public abstract class ThemedDialog : Form
 {
-    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 32 };
-    private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(12, 7) };
+    // protected: производные формы переношу́т его в конец Controls
+    // (WinForms докирует с конца — иначе title bar уезжает под контент)
+    protected readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 32 };
+    protected readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(12, 7) };
     private readonly Button _btnClose = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false };
 
     protected ThemedDialog(string title)
@@ -21,8 +23,12 @@ public abstract class ThemedDialog : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.75f);
+        // 1px контрастная рамка: форма красится в цвет рамки, Padding отступает
+        // детей — кольцо видно, окно не сливается с фоном другого окна
+        Padding = new Padding(1);
 
         _titleLabel.Text = title;
+        Text = title;   // заголовок окна для UIA/диспетчера задач (FormBorderStyle.None)
 
         _btnClose.FlatAppearance.BorderSize = 0;
         _btnClose.Cursor = Cursors.Hand;
@@ -56,7 +62,7 @@ public abstract class ThemedDialog : Form
     protected void ApplyDialogTheme()
     {
         ThemeService.Apply(this);
-        BackColor = ThemeService.WindowBg;
+        BackColor = ThemeService.TextSecondary;   // цвет контрастной рамки (1px через Padding)
         ForeColor = ThemeService.Text;
         _titleBar.BackColor = ThemeService.MenuBg;
         _titleLabel.ForeColor = ThemeService.Text;
@@ -70,7 +76,8 @@ public abstract class ThemedDialog : Form
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
-        _btnClose.Location = new Point(ClientSize.Width - _btnClose.Width, 0);
+        // от _titleBar.ClientSize: с Padding=1 у докинг-панели ширина на 2 меньше
+        _btnClose.Location = new Point(_titleBar.ClientSize.Width - _btnClose.Width, 0);
     }
 
     private static void DrawCloseGlyph(Graphics g, Button b)
