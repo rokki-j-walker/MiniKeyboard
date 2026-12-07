@@ -4,10 +4,20 @@ obj/
 *.user
 .vs/
 *.suo
+*.userosscache
+*.sln.docstates
+*.pdb
+TestResults/
+*.coverage
+
+# Сборки и артефакты (публикации, установщики) — только локально
+artifacts/
+publish/
 
 # Чужие артефакты: оригинал и его декомпиляция (хранятся локально, не в git)
 original/
 analysis/
+reference/
 
 # Данные/логи не в репозитории (лежат в %APPDATA%)
 artifacts/
@@ -17,6 +27,29 @@ archive/
 # дев-инфо: не выгружается на GitHub (локально остаётся)
 tests/
 tools/
-reference/
 CHANGELOG.md
 assets/
+
+# Логи и временные/отладочные файлы
+*.log
+*.tmp
+*.dmp
+*.stackdump
+*.bak
+
+# Мусор системы и редакторов
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+
+# Секреты — файлы с ключами/паролями не должны попасть в git никогда
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+secrets.json
+credentials.json
