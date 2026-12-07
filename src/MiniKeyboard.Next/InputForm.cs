@@ -2,35 +2,27 @@ using MiniKeyboard.Next.Services;
 
 namespace MiniKeyboard.Next;
 
-/// <summary>Простой диалог ввода строки (имя предустановки).</summary>
-public sealed class InputForm : Form
+/// <summary>Простой темизированный диалог ввода строки (имя предустановки), MK-68.</summary>
+public sealed class InputForm : ThemedDialog
 {
-    private readonly TextBox _box = new() { Location = new Point(16, 38), Size = new Size(300, 24) };
+    private readonly TextBox _box = new() { Location = new Point(16, 70), Size = new Size(300, 24) };
 
-    private InputForm(string title, string label, string initial)
+    private InputForm(string title, string label, string initial) : base(title)
     {
-        Text = title;
-        ClientSize = new Size(332, 116);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9.75f);
+        ClientSize = new Size(332, 148); //32 — title bar темизированного диалога
 
-        Controls.Add(new Label { AutoSize = true, Location = new Point(16, 14), Text = label });
+        Controls.Add(new Label { AutoSize = true, Location = new Point(16, 46), Text = label });
         Controls.Add(_box);
 
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(160, 74), Size = new Size(76, 28) };
-        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(244, 74), Size = new Size(76, 28) };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(160, 106), Size = new Size(76, 28), FlatStyle = FlatStyle.Flat };
+        var cancel = new Button { Text = LangService.T("Cancel"), DialogResult = DialogResult.Cancel, Location = new Point(244, 106), Size = new Size(76, 28), FlatStyle = FlatStyle.Flat };
         Controls.Add(ok);
         Controls.Add(cancel);
         AcceptButton = ok;
         CancelButton = cancel;
 
         _box.Text = initial;
-        ThemeService.Apply(this);
-        BackColor = ThemeService.WindowBg;
+        ApplyDialogTheme();
         foreach (Control c in Controls)
             if (c is Button b) ThemeService.StyleFlat(b, ThemeService.KeyIdle);
     }

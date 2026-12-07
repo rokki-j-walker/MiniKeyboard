@@ -5,39 +5,32 @@ namespace MiniKeyboard.Next;
 /// <summary>
 /// Модальное окно с прогрессбаром на время заливки на устройство (MK-53).
 /// Показывается для Download и для авто-записи слоя; UI заблокирован до завершения.
+/// Темизировано (MK-68) — общий title bar вместо системного.
 /// </summary>
-public sealed class FlashForm : Form
+public sealed class FlashForm : ThemedDialog
 {
     private readonly ProgressBar _bar = new()
     {
-        Location = new Point(20, 44),
+        Location = new Point(20, 76), // 44 + 32 (title bar)
         Size = new Size(380, 22),
         Style = ProgressBarStyle.Continuous,
     };
     private readonly Label _stage = new()
     {
         AutoSize = false,
-        Location = new Point(20, 16),
+        Location = new Point(20, 48),
         Size = new Size(380, 22),
         TextAlign = ContentAlignment.MiddleLeft,
     };
 
     private bool _ok;
 
-    private FlashForm(string title)
+    private FlashForm(string title) : base(title)
     {
-        Text = title;
-        ClientSize = new Size(420, 110);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9.75f);
+        ClientSize = new Size(420, 142); // 110 + 32 (title bar)
         Controls.Add(_stage);
         Controls.Add(_bar);
-        ThemeService.Apply(this);
-        BackColor = ThemeService.WindowBg;
+        ApplyDialogTheme();
         _stage.ForeColor = ThemeService.Text;
     }
 

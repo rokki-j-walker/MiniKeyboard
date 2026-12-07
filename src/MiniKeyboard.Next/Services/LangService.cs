@@ -106,6 +106,8 @@ public static class LangService
         ["Centre"] = "Centre",
         ["Right"] = "Right",
         ["---"] = "---",
+        ["Yes"] = "Yes",
+        ["No"] = "No",
         ["Left click"] = "Left click",
         ["Right click"] = "Right click",
         ["Middle click"] = "Middle click",

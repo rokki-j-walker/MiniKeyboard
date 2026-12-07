@@ -137,9 +137,9 @@ public class MainForm : Form
             // сохранить их пресетом (данные о прошивках не теряются)
             if (_assignmentsDirty && HasAnyAssignment())
             {
-                var res = MessageBox.Show(this,
+                var res = ConfirmForm.Ask(this,
                     LangService.T("Unsaved assignments. Save them as a preset?"),
-                    LangService.T("Presets"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    LangService.T("Presets"));
                 if (res == DialogResult.Cancel) { e.Cancel = true; return; }
                 if (res == DialogResult.Yes)
                 {
@@ -754,8 +754,8 @@ public class MainForm : Form
     private void OnPresetDelete()
     {
         if (_presetCombo.SelectedItem is not string name) return;
-        var res = MessageBox.Show(this, LangService.T("Delete preset?") + $"\n{name}",
-            LangService.T("Delete"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        var res = ConfirmForm.Ask(this, LangService.T("Delete preset?") + $"\n{name}",
+            LangService.T("Delete"));
         if (res != DialogResult.Yes) return;
         PresetService.Delete(CurrentDeviceType(), name);
         RefreshPresets();
