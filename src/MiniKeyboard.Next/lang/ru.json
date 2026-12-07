@@ -47,5 +47,7 @@
   "Backlight mode": "Режим подсветки…",
   "Flash save": "Сохранение во флеш…",
   "Packet": "Пакет",
-  "Layer written": "Подсветка записана"
+  "Layer written": "Подсветка записана",
+  "Nothing to write": "Нет назначений",
+  "Unsaved assignments. Save them as a preset?": "Есть несохранённые назначения — сохранить их пресетом?"
 }

@@ -40,6 +40,9 @@ public class MainForm : Form
     /// <summary>Подсказки для кнопок-иконок (MK-53).</summary>
     private readonly ToolTip _tip = new();
 
+    /// <summary>Есть изменения назначений, не сохранённые в пресет (MK-67).</summary>
+    private bool _assignmentsDirty;
+
     private readonly ComboBox _themeCombo = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
@@ -128,7 +131,35 @@ public class MainForm : Form
         _poll.Tick += (_, _) => PollDevice();
         _poll.Start();
         Load += (_, _) => ConnectDevice();
-        FormClosing += (_, _) => { _poll.Stop(); _hid.Dispose(); };
+        FormClosing += (_, e) =>
+        {
+            // MK-67: при закрытии с несохранёнными назначениями — предложить
+            // сохранить их пресетом (данные о прошивках не теряются)
+            if (_assignmentsDirty && HasAnyAssignment())
+            {
+                var res = MessageBox.Show(this,
+                    LangService.T("Unsaved assignments. Save them as a preset?"),
+                    LangService.T("Presets"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (res == DialogResult.Cancel) { e.Cancel = true; return; }
+                if (res == DialogResult.Yes)
+                {
+                    string? name = InputForm.Ask(this, LangService.T("Presets"), LangService.T("Preset name"));
+                    if (string.IsNullOrEmpty(name)) { e.Cancel = true; return; } // передумал — не закрываем
+                    SavePreset(name);
+                }
+            }
+            _poll.Stop();
+            _hid.Dispose();
+        };
+    }
+
+    /// <summary>Есть ли хоть одно непустое назначение (для вопроса при закрытии, MK-67).</summary>
+    private bool HasAnyAssignment()
+    {
+        foreach (var kv in _state.SnapshotAll())
+            if (kv.Value.Buff[KeyState.IxType] != 0)
+                return true;
+        return false;
     }
 
     // ================= Вёрстка =================
@@ -684,6 +715,7 @@ public class MainForm : Form
         _state.LoadAll(map);
         UpdateKeyLabels();
         RefreshAssignment();
+        _assignmentsDirty = false; // загружено из пресета (MK-67)
         ShowFlash(true, LangService.T("Preset loaded"));
     }
 
@@ -715,6 +747,7 @@ public class MainForm : Form
         _comboGuard = true;
         _presetCombo.SelectedItem = name;
         _comboGuard = false;
+        _assignmentsDirty = false; // сохранено (MK-67)
         ShowFlash(true, LangService.T("Preset saved"));
     }
 
@@ -788,17 +821,17 @@ public class MainForm : Form
     // ================= Заливка (Download) =================
 
     /// <summary>
-    /// Собрать пакеты Download — побайтово по Download_Click оригинала
-    /// (reference/original-t1/decompiled/HIDTester/FormMain.cs:633-749).
-    /// null — нечего заливать (нет выбранной кнопки/неизвестный тип).
+    /// Собрать пакеты Download для заданного буфера слота — побайтово по
+    /// Download_Click оригинала (reference/original-t1/decompiled/HIDTester/FormMain.cs:633-749).
+    /// null — нечего заливать (нет номера кнопки/неизвестный тип).
     /// </summary>
-    private List<byte[]>? BuildDownloadPackets()
+    private List<byte[]>? BuildDownloadPackets(byte[] buff)
     {
         var data = new byte[8];
-        data[0] = _state.Buff[KeyState.IxKeyNum];
+        data[0] = buff[KeyState.IxKeyNum];
         if (data[0] == 0) return null;
 
-        byte type = _state.Buff[KeyState.IxType];
+        byte type = buff[KeyState.IxType];
         byte reportId = _state.ReportId;
         var packets = new List<byte[]>();
 
@@ -817,20 +850,20 @@ public class MainForm : Form
             case 1:
             {
                 // группа клавиш: карта байтов — точно switch(b) оригинала
-                data[2] = _state.Buff[KeyState.IxGroup];
-                for (byte b = 0; b <= data[2]; b++)
+                data[2] = buff[KeyState.IxGroup];
+                for (byte b = 0; b <= buff[KeyState.IxGroup]; b++)
                 {
                     var pkt = new byte[8];
                     Array.Copy(data, pkt, 4);
                     pkt[3] = b;
                     switch (b)
                     {
-                        case 0: pkt[4] = _state.Buff[4]; pkt[5] = 0; break;
-                        case 1: pkt[4] = _state.Buff[4]; pkt[5] = _state.Buff[5]; break;
-                        case 2: pkt[4] = _state.Buff[6]; pkt[5] = _state.Buff[7]; break;
-                        case 3: pkt[4] = _state.Buff[8]; pkt[5] = _state.Buff[9]; break;
-                        case 4: pkt[4] = _state.Buff[10]; pkt[5] = _state.Buff[11]; break;
-                        case 5: pkt[4] = _state.Buff[12]; pkt[5] = _state.Buff[13]; break;
+                        case 0: pkt[4] = buff[4]; pkt[5] = 0; break;
+                        case 1: pkt[4] = buff[4]; pkt[5] = buff[5]; break;
+                        case 2: pkt[4] = buff[6]; pkt[5] = buff[7]; break;
+                        case 3: pkt[4] = buff[8]; pkt[5] = buff[9]; break;
+                        case 4: pkt[4] = buff[10]; pkt[5] = buff[11]; break;
+                        case 5: pkt[4] = buff[12]; pkt[5] = buff[13]; break;
                     }
                     packets.Add(pkt);
                 }
@@ -838,18 +871,18 @@ public class MainForm : Form
                 break;
             }
             case 2: // медиа: array[2]=Buff[5], array[3]=Buff[6]
-                data[2] = _state.Buff[5];
-                data[3] = _state.Buff[6];
+                data[2] = buff[5];
+                data[3] = buff[6];
                 packets.Add(data);
                 packets.Add(new byte[] { 0xAA, 0xAA });
                 break;
             case 8: // LED: array[2]=Buff[2]
-                data[2] = _state.Buff[KeyState.IxGroup];
+                data[2] = buff[KeyState.IxGroup];
                 packets.Add(data);
                 packets.Add(new byte[] { 0xAA, 0xA1 });
                 break;
             case 3: // мышь: array[2..6]=Buff[5..9]
-                for (int i = 0; i < 5; i++) data[2 + i] = _state.Buff[5 + i];
+                for (int i = 0; i < 5; i++) data[2 + i] = buff[5 + i];
                 packets.Add(data);
                 packets.Add(new byte[] { 0xAA, 0xAA });
                 break;
@@ -859,25 +892,43 @@ public class MainForm : Form
         return packets;
     }
 
+    /// <summary>
+    /// «Записать» — заливает ВСЕ назначенные кнопки, а не только выбранную
+    /// (MK-66, требование заказчика: «должны все»). Обходим слоты с назначением
+    /// по номеру, собираем их пакеты в одну заливку с общим прогрессом.
+    /// </summary>
     private void OnDownload()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
-        var packets = BuildDownloadPackets();
-        if (packets is null)
+
+        // все слоты с непустым назначением (текущий буфер тоже коммитится)
+        var all = _state.SnapshotAll();
+        var buffs = new List<byte[]>();
+        foreach (var kv in all)
+            if (kv.Value.Buff[KeyState.IxType] != 0)
+                buffs.Add(kv.Value.Buff);
+        buffs.Sort((a, b) => a[KeyState.IxKeyNum].CompareTo(b[KeyState.IxKeyNum]));
+
+        var plan = new List<byte[]>();
+        foreach (var b in buffs)
         {
-            if (_state.Buff[KeyState.IxKeyNum] == 0) return; // не выбрана кнопка — тихо
-            ShowFlash(false);
+            var pkts = BuildDownloadPackets(b);
+            if (pkts is not null) plan.AddRange(pkts);
+        }
+        if (plan.Count == 0)
+        {
+            ShowFlash(false, LangService.T("Nothing to write"));
             return;
         }
 
         byte reportId = _state.ReportId;
         bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
         {
-            for (int i = 0; i < packets.Count; i++)
+            for (int i = 0; i < plan.Count; i++)
             {
-                report((i + 1) * 100 / packets.Count,
-                    $"{LangService.T("Packet")} {i + 1}/{packets.Count}");
-                if (!_hid.Write(reportId, packets[i])) return false;
+                report((i + 1) * 100 / plan.Count,
+                    $"{LangService.T("Packet")} {i + 1}/{plan.Count}");
+                if (!_hid.Write(reportId, plan[i])) return false;
             }
             return true;
         });
@@ -889,6 +940,7 @@ public class MainForm : Form
         if (_state.SelectedKey == 0) return;
         _state.ClearAssignment();
         _state.Commit();
+        _assignmentsDirty = true; // очистка — тоже изменение (MK-67)
         UpdateKeyLabels();      // подписи и цвета перерисуются сами
         RefreshAssignment();    // подсветка каталога снимется
     }
@@ -953,6 +1005,7 @@ public class MainForm : Form
 
     private void OnPageChanged()
     {
+        _assignmentsDirty = true; // любое изменение назначения (MK-67)
         UpdateKeyLabels();
         RefreshAssignment();
     }

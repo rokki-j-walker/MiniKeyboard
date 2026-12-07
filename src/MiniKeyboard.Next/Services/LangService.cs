@@ -127,5 +127,7 @@ public static class LangService
         ["Flash save"] = "Flash save…",
         ["Packet"] = "Packet",
         ["Layer written"] = "Backlight written",
+        ["Nothing to write"] = "Nothing to write",
+        ["Unsaved assignments. Save them as a preset?"] = "Unsaved assignments. Save them as a preset?",
     };
 }
