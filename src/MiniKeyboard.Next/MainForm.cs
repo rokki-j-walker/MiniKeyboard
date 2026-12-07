@@ -759,6 +759,13 @@ public class MainForm : Form
             _presetCombo.Items.Add(name);
         if (sel is not null && _presetCombo.Items.Contains(sel)) _presetCombo.SelectedItem = sel;
         _comboGuard = false;
+
+        // автозагрузка последнего использованного пресета (старт/подключение
+        // устройства): выбор триггерит OnPresetSelected — слои и база «Сброса» подтянутся
+        if (_presetCombo.SelectedItem is null &&
+            !string.IsNullOrEmpty(SettingsService.LastPreset) &&
+            _presetCombo.Items.Contains(SettingsService.LastPreset))
+            _presetCombo.SelectedItem = SettingsService.LastPreset;
     }
 
     private void OnPresetSelected()
@@ -775,6 +782,8 @@ public class MainForm : Form
         RefreshAssignment();
         UpdateLayerBar();
         _assignmentsDirty = false; // загружено из пресета
+        SettingsService.LastPreset = name; // запомнить для автозагрузки при следующем старте
+        SettingsService.Save();
         ShowFlash(true, LangService.T("Preset loaded"));
     }
 
@@ -810,6 +819,8 @@ public class MainForm : Form
         _presetCombo.SelectedItem = name;
         _comboGuard = false;
         _assignmentsDirty = false; // сохранено
+        SettingsService.LastPreset = name; // сохранённый — тоже «последний использованный»
+        SettingsService.Save();
         ShowFlash(true, LangService.T("Preset saved"));
     }
 
@@ -820,6 +831,11 @@ public class MainForm : Form
             LangService.T("Delete"));
         if (res != DialogResult.Yes) return;
         PresetService.Delete(CurrentDeviceType(), name);
+        if (SettingsService.LastPreset == name)
+        {
+            SettingsService.LastPreset = null; // удалили последний — не подгружать
+            SettingsService.Save();
+        }
         RefreshPresets();
     }
 

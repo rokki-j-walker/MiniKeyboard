@@ -23,6 +23,9 @@ public static class SettingsService
     /// <summary>Глобальная горячая клавиша переключения слоя ("Ctrl+Alt+1"); пусто — выключена.</summary>
     public static string LayerHotkey { get; set; } = "Ctrl+Alt+1";
 
+    /// <summary>Последний использованный пресет — подгружается при запуске.</summary>
+    public static string? LastPreset { get; set; }
+
     private static string Dir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MiniKeyboard.Next");
     private static string FilePath => Path.Combine(Dir, "settings.json");
@@ -41,6 +44,7 @@ public static class SettingsService
             if (s.TrayOnMinimize is not null) TrayOnMinimize = s.TrayOnMinimize.Value;
             if (s.TrayOnClose is not null) TrayOnClose = s.TrayOnClose.Value;
             if (s.LayerHotkey is not null) LayerHotkey = s.LayerHotkey;
+            if (s.LastPreset is not null) LastPreset = s.LastPreset;
         }
         catch { /* повреждённый файл — дефолты */ }
     }
@@ -59,6 +63,7 @@ public static class SettingsService
                 TrayOnMinimize = TrayOnMinimize,
                 TrayOnClose = TrayOnClose,
                 LayerHotkey = LayerHotkey,
+                LastPreset = LastPreset,
             };
             File.WriteAllText(FilePath, JsonSerializer.Serialize(s,
                 new JsonSerializerOptions { WriteIndented = true }));
@@ -75,5 +80,6 @@ public static class SettingsService
         public bool? TrayOnMinimize { get; set; }
         public bool? TrayOnClose { get; set; }
         public string? LayerHotkey { get; set; }
+        public string? LastPreset { get; set; }
     }
 }
