@@ -1,57 +1,49 @@
-# MiniKeyboard 0.1.0
+# MiniKeyboard 0.0.1
 
-Конструктор и прошивальщик USB-макропадов семейства VID `0x1189` / PID `0x8890`.
-Интерфейс — **WinForms .NET 8** (единственный UI). Общая логика — `MiniKeyboard.Core`, без сторонних NuGet-зависимостей.
+Replacement configuration software for the Chinese **MINI KeyBoard** USB macropad family (VID `0x1189` / PID `0x8890`).
 
-> WPF-версия (0.0.3) удалена 2026-12-03: от неё сознательно отказались в пользу WinForms ради оперативности. Код сохранён в `archive/` (не в git), из решения исключён.
+This is a modern rewrite of the vendor utility ("MINI KeyBoard" 1.0.0.2): same functionality and byte-exact device protocol, but a clean codebase, a usable interface, dark/light themes and Russian/English localization. The original program was decompiled for reference only; the protocol was cross-verified against two independent open-source projects for the same hardware ([RSoft/MacroPad](https://github.com/rOzzy1987/MacroPad), [danieltobon/macro-key-setup](https://github.com/danieltobon21/macro-key-setup)).
 
-## Сборка и запуск
+## Features
+
+- **KEY1–KEY12** buttons and **K1–K3 encoders** (left / press / right) — protocol slots 1–12 and 13–21.
+- Assign **keyboard keys** (QWERTY catalog with symbols), **multimedia**, **mouse** and **backlight** actions to any button.
+- **Write** — flashes *all* assignments to the device in one operation with a progress bar.
+- **Backlight 1/2/3** buttons — instant write of the three LED modes (original codes: `[176, (layer<<4)|8, mode]` + `AA A1`).
+- **Presets** stored per device type; the app offers to save them on exit.
+- Dark/light theme and RU/EN interface (`lang\` folder next to the exe).
+
+## How it works (device protocol)
+
+| | |
+|---|---|
+| Config channel | HID interface `mi_01`, vendor usage page `FF00`, **ReportID 3**, 65-byte output reports (1 + 64 data) |
+| Slot map | keys `1–12` → slots `1–12`; encoders `K1/K2/K3` → `13–15 / 16–18 / 19–21`; LED config → `176` |
+| Key frames | `[type, (layer<<4)\|type, count, index, mods, key…]` + flash save `AA AA` |
+| Layer switch | `A1 <layer>` (sent before packets, layer 1–3) |
+| Backlight | `[176, (layer<<4)\|8, mode]` + LED flash `AA A1` |
+| Media (ReportID 3) | standard HID consumer codes: `CD` play, `B5/B6` next/prev, `E2` mute, `E9/EA` volume |
+| **Readback** | **not possible** — the config interface has no IN endpoint; the device never sends data back. The app keeps presets locally as the source of truth |
+
+## Build, run, test
 
 ```powershell
 dotnet build MiniKeyboard.sln -c Debug
-dotnet run --project src\MiniKeyboard.WinForms\MiniKeyboard.WinForms.csproj
+dotnet run --project src\MiniKeyboard.Next\MiniKeyboard.Next.csproj
+dotnet test MiniKeyboard.sln -c Debug          # 104 tests (83 legacy + 21 Next)
 ```
 
-Portable-сборка (self-contained, без установки):
+Requirements: Windows 10/11 x64, .NET 8 SDK to build. The release zip is self-contained (no .NET installation needed on the target machine).
 
-```powershell
-.\tools\publish-portable.ps1
-# результат: artifacts\portable\MiniKeyboard.WinForms.exe
-```
+## Structure
 
-## Тесты
+- `src/MiniKeyboard.Next/` — **the program** (WinForms .NET 8, HidLibrary);
+- `src/MiniKeyboard.Core/`, `src/MiniKeyboard.WinForms/` — previous generation (kept working);
+- `tests/` — xUnit projects;
+- `tools/` — launch, screenshot and publish scripts;
+- `reference/` — decompiled original utility (reference material, not shipped);
+- `CHANGELOG.md` — release history.
 
-```powershell
-dotnet test tests\MiniKeyboard.Tests\MiniKeyboard.Tests.csproj -c Debug --nologo
-```
+## Data
 
-83 passed, 0 skipped: модели, протокол, план заливки, JSON-сериализация, палитра темы, Raw Input, аллокаторы, undo, паспорт.
-
-## Требования
-
-- Windows 10/11 x64, .NET 8 SDK (сборка), .NET 8 Runtime (запуск).
-- Устройство: VID `0x1189`, PID `0x8890`, канал конфига `MI_01`.
-
-## Данные
-
-`%APPDATA%\MiniKeyboard\` — `projects\`, `drafts\`, `templates\`, `snapshots\`, `logs\`, `settings.json`.
-
-**Языки** — папка `lang\` рядом с exe (MK-42): файлы `*.json` с переводами; выбранный язык хранится в `settings.json`; если файла языка из настроек нет — запуск на английском. При первом запуске создаются `ru.json` и `en.json`; старые файлы из `%APPDATA%\MiniKeyboard\langs\` мигрируются автоматически.
-
-Имена файлов проектов/шаблонов содержат короткий хэш имени (`name-<hash8>.json`) — разные имена не конфликтуют; битые JSON уходят в подпапку `corrupt\`; рядом с проектом хранится `.bak`.
-
-## Структура
-
-- `src/MiniKeyboard.Core/` — модели, протокол, HID, заливка, хранение, локализация, ViewModel;
-- `src/MiniKeyboard.WinForms/` — UI 0.1.0 (owner-draw поле/каталог/палитра, редактор шаблонов);
-- `tests/MiniKeyboard.Tests/` — xUnit;
-- `tools/launch-test.ps1` — запуск на втором экране и скриншот;
-- `tools/publish-portable.ps1` — portable-сборка;
-- `Directory.Build.props` — единая версия проекта (0.1.0);
-- `archive/` — архив (в том числе бывший WPF), не в git.
-
-## Документация
-
-База проекта: `V:\_obsidian\MiniKeyboard` — начните с `README.md`, `Планы и задачи.md`, `Аудит 2026-12-03.md`.
-
-> **Известные ограничения:** «Сверка с устройством» — наблюдение, не readback (команды чтения конфига нет). Оставшиеся задачи ревизии 2026-12-03 (MK-30…MK-40) закрыты кодом; живая приёмка RU/EN/DPI и тесты — в Obsidian `Планы и задачи.md` (MK-26/MK-27).
+`%APPDATA%\MiniKeyboard.Next\` — `presets.json`, `settings.json`. Language files live in `lang\` next to the executable (`ru.json`, `en.json`); the language/theme choice is stored in settings, and a missing language file falls back to English.
