@@ -1,4 +1,4 @@
-# MiniKeyboard 0.0.2
+# MiniKeyboard 0.0.2b
 
 **A friendly configurator for the MINI KeyBoard USB macropad.**
 
@@ -36,10 +36,10 @@ Four packages in [Releases](https://github.com/rokki-j-walker/MiniKeyboard/relea
 
 | Package | For whom |
 |---|---|
-| `MiniKeyboard-0.0.2-win-x64-setup.exe` | installer, .NET 8 runtime already installed |
-| `MiniKeyboard-0.0.2-win-x64-setup-self-contained.exe` | installer, everything included |
-| `MiniKeyboard-0.0.2-win-x64-framework.zip` | portable, .NET 8 runtime already installed — small download |
-| `MiniKeyboard-0.0.2-win-x64-self-contained.zip` | portable, nothing else needed |
+| `MiniKeyboard-0.0.2b-win-x64-setup.exe` | installer, .NET 8 runtime already installed |
+| `MiniKeyboard-0.0.2b-win-x64-setup-self-contained.exe` | installer, everything included |
+| `MiniKeyboard-0.0.2b-win-x64-framework.zip` | portable, .NET 8 runtime already installed — small download |
+| `MiniKeyboard-0.0.2b-win-x64-self-contained.zip` | portable, nothing else needed |
 
 Unpack (or install) and run `MiniKeyboard.Next.exe`. Windows 10/11 x64.
 
