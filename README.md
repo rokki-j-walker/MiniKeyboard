@@ -1,4 +1,4 @@
-# MiniKeyboard 0.0.1
+# MiniKeyboard 0.0.2
 
 **A friendly configurator for the MINI KeyBoard USB macropad.**
 
