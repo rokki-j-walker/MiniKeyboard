@@ -34,12 +34,9 @@ public class MainForm : Form
         Width = 170,
         Anchor = AnchorStyles.Top | AnchorStyles.Right,
     };
-    private readonly Button _presetSave = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetCreate = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetDelete = new() { Width = 44, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-
-    /// <summary>Подсказки для кнопок-иконок.</summary>
-    private readonly ToolTip _tip = new();
+    private readonly Button _presetSave = new() { Width = 96, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetCreate = new() { Width = 86, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetDelete = new() { Width = 78, Height = 28, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     /// <summary>Есть изменения назначений, не сохранённые в пресет.</summary>
     private bool _assignmentsDirty;
@@ -258,16 +255,13 @@ public class MainForm : Form
         _presetCreate.Click += (_, _) => OnPresetCreate();
         _presetDelete.Click += (_, _) => OnPresetDelete();
 
-        // кнопки предустроек — значки вместо надписей, текст в подсказках
+        // кнопки предустроек — обычный текст (глифы-иконки убраны: текст
+        // накладывался под глиф и «мыл» иконку; места в шапке достаточно)
         foreach (var b in new[] { _presetSave, _presetCreate, _presetDelete })
         {
-            b.Text = "";
             b.FlatAppearance.BorderSize = 1;
             b.Cursor = Cursors.Hand;
         }
-        _presetSave.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetSave, PresetGlyph.Save);
-        _presetCreate.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetCreate, PresetGlyph.Create);
-        _presetDelete.Paint += (_, e) => DrawPresetGlyph(e.Graphics, _presetDelete, PresetGlyph.Delete);
         _presetCombo.SelectedIndexChanged += (_, _) => OnPresetSelected();
         header.Controls.AddRange(new Control[]
         {
@@ -577,41 +571,6 @@ public class MainForm : Form
         WindowState = FormWindowState.Normal;
         Activate();
         BringToFront();
-    }
-
-    private enum PresetGlyph { Save, Create, Delete }
-
-    /// <summary>Значки кнопок предустроек: 💾 сохранить, ➕ создать, 🗑 удалить.</summary>
-    private static void DrawPresetGlyph(Graphics g, Button b, PresetGlyph kind)
-    {
-        var color = b.ForeColor;
-        int cx = b.Width / 2, cy = b.Height / 2;
-        using var pen = new Pen(color, 1.4f);
-        switch (kind)
-        {
-            case PresetGlyph.Save:
-                // дискета: корпус + створка сверху + этикетка
-                g.DrawRectangle(pen, cx - 7, cy - 7, 14, 14);
-                g.DrawRectangle(pen, cx - 3, cy - 7, 6, 5);
-                g.DrawRectangle(pen, cx - 5, cy + 1, 10, 5);
-                break;
-            case PresetGlyph.Create:
-                // плюс в квадрате
-                g.DrawRectangle(pen, cx - 7, cy - 7, 14, 14);
-                g.DrawLine(pen, cx - 4, cy, cx + 4, cy);
-                g.DrawLine(pen, cx, cy - 4, cx, cy + 4);
-                break;
-            case PresetGlyph.Delete:
-                // корзина: крыша + корпус + ручка
-                g.DrawLine(pen, cx - 6, cy - 4, cx + 6, cy - 4);   // крышка
-                g.DrawLine(pen, cx - 3, cy - 7, cx + 3, cy - 7);   // ручка
-                g.DrawLine(pen, cx - 5, cy - 4, cx - 4, cy + 7);
-                g.DrawLine(pen, cx + 5, cy - 4, cx + 4, cy + 7);
-                g.DrawLine(pen, cx - 4, cy + 7, cx + 4, cy + 7);
-                g.DrawLine(pen, cx - 1, cy - 1, cx - 1, cy + 4);   // жёрдочки
-                g.DrawLine(pen, cx + 1, cy - 1, cx + 1, cy + 4);
-                break;
-        }
     }
 
     private void SelectPhysical(int num, Button btn)
@@ -1359,10 +1318,7 @@ public class MainForm : Form
     private void ApplyLanguage()
     {
         _presetCaption.Text = LangService.T("Presets");
-        // подсказки кнопок-иконок предустроек
-        _tip.SetToolTip(_presetSave, LangService.T("Save"));
-        _tip.SetToolTip(_presetCreate, LangService.T("Create"));
-        _tip.SetToolTip(_presetDelete, LangService.T("Delete"));
+        // кнопки предустроек — подпись текстом (глифы убраны)
         _presetSave.Text = LangService.T("Save");
         _presetCreate.Text = LangService.T("Create");
         _presetDelete.Text = LangService.T("Delete");
