@@ -1,39 +1,41 @@
 # MiniKeyboard 0.0.1
 
-Replacement configuration software for the Chinese **MINI KeyBoard** USB macropad family (VID `0x1189` / PID `0x8890`).
+**A friendly configurator for the MINI KeyBoard USB macropad.**
 
-A modern rewrite of the original utility: pick any button or encoder position, assign an action, and flash it to the device — with presets, backlight control and a proper interface.
+Made on the basis of the original vendor utility — it does the same job, but looks
+modern and has a few extra conveniences.
 
-## Features
+The idea is simple: pick a button, choose what it should do, press **Write** —
+and the keypad remembers it. The setup lives inside the keypad itself, so it keeps
+working on any computer, with no software installed.
 
-- **KEY1–KEY12** buttons and **K1–K3 encoders** (left / press / right)
-- Assign **keyboard keys**, **multimedia**, **mouse** and **backlight** actions to any button
-- **Write** — flashes all assignments to the device in one operation, with a progress bar
-- **Backlight 1/2/3** — instant write of the three LED modes
-- **Presets** stored per device type; the app offers to save your work on exit
-- Dark/light theme
+## What it does
+
+- **Pick a button** — KEY1–KEY12, or any encoder position (left / press / right) —
+  and **choose an action**: a keyboard key or shortcut with modifiers, a multimedia
+  key (play, volume, …), a mouse click or wheel, or a backlight mode.
+- **One click assigns, one more click removes.** Modifiers (Ctrl / Shift / Alt / Win,
+  left and right) combine freely.
+- **Write** saves everything to the keypad in one operation, with progress.
+- **Backlight 1/2/3** switches the LED mode instantly.
+- **Clear** wipes all assignments; **Reset** brings back the last saved preset.
+- **Presets** — save whole layouts and switch between them; on exit the app offers
+  to save your work.
+- Dark and light theme.
 
 ## Download
 
-Two package types in [Releases](https://github.com/rokki-j-walker/MiniKeyboard/releases):
+Four packages in [Releases](https://github.com/rokki-j-walker/MiniKeyboard/releases):
 
 | Package | For whom |
 |---|---|
-| `MiniKeyboard-0.0.1-win-x64-framework.zip` | .NET 8 runtime already installed — small download |
-| `MiniKeyboard-0.0.1-win-x64-self-contained.zip` | no .NET required — the runtime is bundled into the app |
+| `MiniKeyboard-0.0.1-win-x64-setup.exe` | installer, .NET 8 already installed |
+| `MiniKeyboard-0.0.1-win-x64-setup-self-contained.exe` | installer, everything included |
+| `MiniKeyboard-0.0.1-win-x64-framework.zip` | portable, .NET 8 already installed — small download |
+| `MiniKeyboard-0.0.1-win-x64-self-contained.zip` | portable, nothing else needed |
 
-Unpack and run `MiniKeyboard.Next.exe`. Windows 10/11 x64.
-
-## Device protocol (write-only)
-
-| | |
-|---|---|
-| Config channel | HID interface `mi_01`, usage page `FF00`, ReportID 3, 65-byte output reports |
-| Slots | keys `1–12`; encoders `13–21`; LED config `176` |
-| LED select | `A1 <led>` (sent before each write; historically called "layer") |
-| Flash save | `AA AA` (backlight: `AA A1`) |
-| Readback | not possible — the config interface has no IN endpoint |
+Unpack (or install) and run `MiniKeyboard.Next.exe`. Windows 10/11 x64.
 
 ## Requirements
 
-Windows 10/11 x64 (the self-contained package needs nothing else).
+Windows 10/11 x64. The `-self-contained` packages need nothing else installed.
