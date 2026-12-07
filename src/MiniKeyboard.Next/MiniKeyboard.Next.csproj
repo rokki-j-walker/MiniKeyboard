@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>MiniKeyboard.Next.ico</ApplicationIcon>
 
     <!-- экономия памяти (цель ≤25 МБ Working Set) -->
     <!-- PlatformTarget=x86 отклонён: на машине нет x86-рантайма, замер до оптимизации WS=70 МБ -->
