@@ -90,7 +90,7 @@ public static class LangService
         ["Layer 1"] = "Layer 1",
         ["Layer 2"] = "Layer 2",
         ["Layer 3"] = "Layer 3",
-        ["Allow layer"] = "Allow layer",
+        ["Allow layer"] = "Enable layer",
         ["Layer hotkey"] = "Layer hotkey",
         ["Start with Windows"] = "Start with Windows",
         ["Tray on autostart"] = "Minimize to tray on system startup",

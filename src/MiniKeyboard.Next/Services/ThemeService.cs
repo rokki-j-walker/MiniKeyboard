@@ -208,6 +208,9 @@ public static class ThemeService
             FlowLayoutPanel => root.BackColor,   // страницы/ряды — свои цвета
             Panel or GroupBox => WindowBg,       // шапка, подвал, title bar, хосты, группы
             Label or PictureBox => Color.Transparent, // подписи без своей плашки
+            // галочки: фон = фон родительской панели, иначе при живой смене темы
+            // BackColor оставался от прошлой темы (чёрный бокс в светлой и наоборот)
+            CheckBox or RadioButton => root.Parent?.BackColor ?? WindowBg,
             _ => root.BackColor,
         };
         root.ForeColor = Text;

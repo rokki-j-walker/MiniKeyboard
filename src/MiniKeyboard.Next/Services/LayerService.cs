@@ -18,7 +18,7 @@ public static class LayerService
     /// <summary>Состояние одного слоя.</summary>
     public sealed class Layer
     {
-        /// <summary>Разрешён к использованию (галочка «Разрешить слой»).</summary>
+        /// <summary>Разрешён к использованию (галочка «Включить слой»).</summary>
         public bool Enabled { get; set; } = true;
 
         /// <summary>Назначения: номер кнопки → снимок.</summary>
@@ -58,7 +58,7 @@ public static class LayerService
     public static bool IsEnabled(int index) =>
         Layers.TryGetValue(index, out var l) && l.Enabled;
 
-    /// <summary>Включить/выключить слой (галочка «Разрешить слой» — действует на текущий).</summary>
+    /// <summary>Включить/выключить слой (галочка «Включить слой» — действует на текущий).</summary>
     public static void SetEnabled(int index, bool enabled)
     {
         if (!Layers.TryGetValue(index, out var l)) { l = new Layer(); Layers[index] = l; }

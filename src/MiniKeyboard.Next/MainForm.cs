@@ -96,7 +96,7 @@ public class MainForm : Form
     private readonly Dictionary<int, BasePage> _pageCache = new();
 
     // ================= Слои: карточка над вкладками =================
-    // 3 кнопки слоёв + галочка «Разрешить слой» справа. Слой = под-пресет
+    // 3 кнопки слоёв + галочка «Включить слой» справа. Слой = под-пресет
     // назначений внутри пресета (к подсветке не имеет отношения).
     private readonly Panel _layerBar = new() { Dock = DockStyle.Top, Height = 48, Padding = new Padding(6, 7, 6, 0) };
     private readonly Button[] _layerButtons = new Button[LayerService.Count];
@@ -1247,7 +1247,7 @@ public class MainForm : Form
     /// <summary>
     /// Карточка слоёв над вкладками: 3 кнопки (текущая — акцентная заливка +
     /// зелёное подчёркивание снизу; выключенные — приглушённый текст) +
-    /// галочка «Разрешить слой» справа (действует на выбранный слой).
+    /// галочка «Включить слой» справа (действует на выбранный слой).
     /// </summary>
     private void BuildLayerBar()
     {
@@ -1291,7 +1291,7 @@ public class MainForm : Form
         UpdateLayerBar();
     }
 
-    /// <summary>Прижать галочку «Разрешить слой» к правому краю панели слоёв.</summary>
+    /// <summary>Прижать галочку «Включить слой» к правому краю панели слоёв.</summary>
     private void PlaceLayerCheck()
     {
         _layerEnabled.Location = new Point(
