@@ -43,10 +43,10 @@ public sealed class KeysPage : BasePage
 
         // операции нумпада (NumLock переехал в «Служебные»)
         var r2 = new RowPanel();
-        r2.Controls.Add(Mk("＋", () => Put(87, "+"), 54, 34, "+"));
-        r2.Controls.Add(Mk("－", () => Put(86, "-"), 54, 34, "-"));
-        r2.Controls.Add(Mk("×", () => Put(85, "*"), 54, 34, "*"));
-        r2.Controls.Add(Mk("÷", () => Put(84, "/"), 54, 34, "/"));
+        r2.Controls.Add(Mk("＋", () => Put(87, "+"), 54, 40, "+"));
+        r2.Controls.Add(Mk("－", () => Put(86, "-"), 54, 40, "-"));
+        r2.Controls.Add(Mk("×", () => Put(85, "*"), 54, 40, "*"));
+        r2.Controls.Add(Mk("÷", () => Put(84, "/"), 54, 40, "/"));
         Controls.Add(r2);
 
         // буквы в порядке стандартной раскладки QWERTY:
@@ -141,12 +141,12 @@ public sealed class KeysPage : BasePage
 
         // кластер 5: ввод + NumLock (переехал из «Цифров»)
         var r5 = new RowPanel();
-        r5.Controls.Add(Mk("NumLock", () => Put(83, "Num"), 97, 34, "Num"));
+        r5.Controls.Add(Mk("NumLock", () => Put(83, "Num"), 97, 40, "Num"));
         r5.Controls.Add(Mk("Tab", () => Put(43, "Tab"), 70));
-        r5.Controls.Add(Mk("CapsLock", () => Put(57, "Caps"), 97, 34, "Caps"));
+        r5.Controls.Add(Mk("CapsLock", () => Put(57, "Caps"), 97, 40, "Caps"));
         r5.Controls.Add(Mk("Enter", () => Put(40, "Enter"), 70));
         r5.Controls.Add(Mk("Space", () => Put(44, "Space"), 76));
-        r5.Controls.Add(Mk("← Backspace", () => Put(42, "Bksp"), 126, 34, "Bksp"));
+        r5.Controls.Add(Mk("← Backspace", () => Put(42, "Bksp"), 126, 40, "Bksp"));
         Controls.Add(r5);
     }
 

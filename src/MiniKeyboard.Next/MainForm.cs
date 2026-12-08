@@ -22,10 +22,10 @@ public class MainForm : Form
     private readonly ComboBox _deviceCombo = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
-        Width = 170,
+        Width = 240,   // заметно шире (было 170): +41% — просили шире список устройств
         Location = new Point(96, 14),
     };
-    private readonly Label _stateLabel = new() { Size = new Size(220, 26), Location = new Point(194, 15), TextAlign = ContentAlignment.MiddleCenter };
+    private readonly Label _stateLabel = new() { Size = new Size(220, 30), Location = new Point(264, 13), TextAlign = ContentAlignment.MiddleCenter };
 
     private readonly Label _presetCaption = new() { AutoSize = true, Text = "Presets", Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly ComboBox _presetCombo = new()
@@ -36,9 +36,9 @@ public class MainForm : Form
     };
     // ширины под RU-текст при DPI 125% («Сохранить» = 94px) + запас,
     // высота 34: строка 23px + внутренние отступы кнопки (~6px) не влезали в 28
-    private readonly Button _presetSave = new() { Width = 114, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetCreate = new() { Width = 94, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _presetDelete = new() { Width = 94, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetSave = new() { Width = 114, Height = 40, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetCreate = new() { Width = 94, Height = 40, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _presetDelete = new() { Width = 94, Height = 40, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     /// <summary>Есть изменения назначений, не сохранённые в пресет.</summary>
     private bool _assignmentsDirty;
@@ -50,21 +50,27 @@ public class MainForm : Form
     private Preset? _baseline;
 
     // ================= Кастомный title bar =================
-    // высота 36 под кнопки-глифы; тема/язык живут в окне настроек (шестерёнка)
-    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
+    // высота52 — «под рост», как в Reframe (заказчик): крупная иконка32 + текст
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 52 };
     private readonly PictureBox _titleIcon = new()
     {
-        Size = new Size(16, 16),
-        Location = new Point(8, 10),
+        Size = new Size(32, 32),
+        Location = new Point(10, 10),
         // иконка-картинка больше панельки и обрезалась (режим по умолчанию
         // Normal = кроп) — масштабируем влезть
         SizeMode = PictureBoxSizeMode.Zoom,
     };
-    private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 9), Text = "MINI KeyBoard" };
-    private readonly Button _btnSettings = new() { Size = new Size(116, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _btnMin = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _btnMax = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-    private readonly Button _btnClose = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = true,
+        Location = new Point(50, 15),
+        Text = "MINI KeyBoard",
+        Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+    };
+    private readonly Button _btnSettings = new() { Size = new Size(116, 52), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnMin = new() { Size = new Size(46, 52), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnMax = new() { Size = new Size(46, 52), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private readonly Button _btnClose = new() { Size = new Size(46, 52), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
     // ================= Левая колонка =================
     // высоты под полную подпись действия на кнопке;
@@ -82,7 +88,7 @@ public class MainForm : Form
     // NumLock переехал в «Служебные»
     private readonly string[] _pageTitles = { "Keys", "SystemKeys", "Multimedia", "Mouse" };
     private readonly Button[] _tabButtons = new Button[4];
-    private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
+    private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private BasePage? _page;
     private int _tabIndex = -1;
@@ -92,7 +98,7 @@ public class MainForm : Form
     // ================= Слои: карточка над вкладками =================
     // 3 кнопки слоёв + галочка «Разрешить слой» справа. Слой = под-пресет
     // назначений внутри пресета (к подсветке не имеет отношения).
-    private readonly Panel _layerBar = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 7, 6, 0) };
+    private readonly Panel _layerBar = new() { Dock = DockStyle.Top, Height = 48, Padding = new Padding(6, 7, 6, 0) };
     private readonly Button[] _layerButtons = new Button[LayerService.Count];
     private readonly CheckBox _layerEnabled = new()
     {
@@ -111,6 +117,23 @@ public class MainForm : Form
     private readonly Button _clear = new();    // «Очистить» — сбросить всё сразу
     private readonly Label _flashLabel = new() { AutoSize = true, Visible = false, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
 
+    // ---- прогресс заливки в подвале (вместо модального окна) ----
+    // трек по центру футера: тёмная «рельса» + акцентная заливка в стиле приложения
+    private readonly Panel _progressTrack = new()
+    {
+        Visible = false,
+        Size = new Size(240, 12),
+        Padding = new Padding(2),
+    };
+    private readonly Panel _progressFill = new() { Dock = DockStyle.Left, Width = 0 };
+    private readonly Label _progressStage = new()
+    {
+        Visible = false,
+        Size = new Size(240, 15),
+        TextAlign = ContentAlignment.MiddleCenter,
+        Font = new Font("Segoe UI", 8.25f),
+    };
+
     // ================= Прочее =================
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 1000 };
     private int _flashTicks;
@@ -118,7 +141,7 @@ public class MainForm : Form
     private bool _comboGuard; // не реагировать на события во время заполнения списков
 
     /// <summary>Общий мелкий шрифт кнопок KEY/K:25 кнопок не плодят GDI-шрифты.</summary>
-    private static readonly Font KeyFont = new("Segoe UI", 8.25f);
+    private static readonly Font KeyFont = new("Segoe UI", 9.75f);   // под дизайн Reframe (было 8.25)
 
     // ================= Трей =================
     /// <summary>Стартовать свёрнутым в трей (из Program: автозагрузка + галочка).</summary>
@@ -144,14 +167,14 @@ public class MainForm : Form
         // кастомный title bar: тема/язык в заголовке окна
         FormBorderStyle = FormBorderStyle.None;
         // высота под постоянный блок модификаторов снизу:
-        // 770 − titlebar 36 − шапка 52 − подвал 58 = 624 на сплит;
+        // 770 − titlebar 52 − шапка 56 − подвал 58 = 604 на сплит;
         // справа: вкладки 40 + модификаторы 56 → каталогу 528
         ClientSize = new Size(1240, 770);
         MinimumSize = new Size(1100, 620);
         // пусть Windows решает, где открывать окно (заказчик: не привязываться
         // ко второму монитору — CenterScreen всегда центрировал на одном экране)
         StartPosition = FormStartPosition.WindowsDefaultLocation;
-        Font = new Font("Segoe UI", 9.75f);
+        Font = new Font("Segoe UI", 10.5f);   // под дизайн Reframe (крупнее9.75)
         // 1px контрастная рамка (как у диалогов): форма = цвет рамки, Padding
         // отступает докинг-детей — окно не сливается с рабочим столом/окнами
         Padding = new Padding(1);
@@ -226,7 +249,7 @@ public class MainForm : Form
 
         // ---- кастомный title bar ----
         // Size ДО добавления детей: Anchor-правки считаются от текущей ширины панели
-        _titleBar.Size = new Size(ClientSize.Width, 36);
+        _titleBar.Size = new Size(ClientSize.Width, 52);
         _titleIcon.Image = Icon?.ToBitmap();
         _titleLabel.ForeColor = ThemeService.Text;
         _titleLabel.Text = Text;
@@ -250,25 +273,25 @@ public class MainForm : Form
         });
 
         // ---- шапка (Dock=Top, под title bar) ----
-        var header = new Panel { Dock = DockStyle.Top, Height = 52, Size = new Size(ClientSize.Width, 52) };
+        var header = new Panel { Dock = DockStyle.Top, Height = 56, Size = new Size(ClientSize.Width, 56) };
         // подпись «Устройство» не нужна — только список (просьба заказчика)
-        _deviceCombo.Location = new Point(12, 14);
+        _deviceCombo.Location = new Point(12, 11);
         _deviceCombo.SelectedIndexChanged += (_, _) => OnDeviceSelected();
         header.Controls.Add(_deviceCombo);
         header.Controls.Add(_stateLabel);
 
         // правый блок шапки — только предустановки (тема/язык переехали в title bar)
         int r = ClientSize.Width - 12;
-        _presetDelete.Location = new Point(r - _presetDelete.Width, 14);
+        _presetDelete.Location = new Point(r - _presetDelete.Width, 8);
         r -= _presetDelete.Width + 8;
-        _presetCreate.Location = new Point(r - _presetCreate.Width, 14);
+        _presetCreate.Location = new Point(r - _presetCreate.Width, 8);
         r -= _presetCreate.Width + 8;
-        _presetSave.Location = new Point(r - _presetSave.Width, 14);
+        _presetSave.Location = new Point(r - _presetSave.Width, 8);
         r -= _presetSave.Width + 8;
-        _presetCombo.Location = new Point(r - _presetCombo.Width, 15);
+        _presetCombo.Location = new Point(r - _presetCombo.Width, 11);
         r -= _presetCombo.Width + 8;
         // подпись не должна наезжать на плашку статуса слева
-        _presetCaption.Location = new Point(Math.Max(r - 90, 452), 18);
+        _presetCaption.Location = new Point(Math.Max(r - 96, 452), 18);
 
         _presetSave.Click += (_, _) => OnPresetSave();
         _presetCreate.Click += (_, _) => OnPresetCreate();
@@ -372,8 +395,8 @@ public class MainForm : Form
         foreach (var g in _grpEnc) split.Panel1.Controls.Add(g);
 
         // постоянный блок модификаторов под каталогом.
-
-        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 56 };
+        // 64 = кнопка 40 + margin 4 + Padding 8×2 (56 не вмещало — кнопки подрезались)
+        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 64 };
 
         // в правой панели: сначала Fill (каталог), затем Top (вкладки) и Bottom (модификаторы) —
         // докинг идёт в обратном порядке добавления, Fill должен быть первым.
@@ -389,7 +412,7 @@ public class MainForm : Form
         // ---- подвал ----
         // Size ДО добавления детей — иначе Anchor.Right посчитает смещение от дефолтной ширины
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, Size = new Size(ClientSize.Width, 58) };
-        // «Подсветка 1/2/3»: ширина 116 под русский текст («Подсветка 1» ≈100px)
+        // «Подсветка 1/2/3»: ширина 130 — при 116 текст не влезал (заказчик)
         string[] ledKeys = { "Led1", "Led2", "Led3" };
         for (int i = 0; i < 3; i++)
         {
@@ -397,8 +420,8 @@ public class MainForm : Form
             var b = new Button
             {
                 Text = ledKeys[i],
-                Size = new Size(116, 34),
-                Location = new Point(12 + i * 124, 12),
+                Size = new Size(130, 44),
+                Location = new Point(12 + i * 138, 7),   // как кнопки справа (единая линия)
                 FlatStyle = FlatStyle.Flat,
             };
             b.Click += (_, _) => OnLedButton(idx + 1);
@@ -406,21 +429,33 @@ public class MainForm : Form
             footer.Controls.Add(b);
         }
 
-        _download.Size = new Size(150, 36);
-        _download.Location = new Point(ClientSize.Width - 12 - _download.Width, 11);
+        // прогресс заливки — по центру подвала (рельса + stage-подпись сверху)
+        _progressTrack.Controls.Add(_progressFill);
+        footer.Controls.Add(_progressTrack);
+        footer.Controls.Add(_progressStage);
+        void CenterProgress()
+        {
+            _progressTrack.Location = new Point((footer.Width - _progressTrack.Width) / 2, 29);
+            _progressStage.Location = new Point((footer.Width - _progressStage.Width) / 2, 10);
+        }
+        CenterProgress();          // первая раскладка
+        footer.Resize += (_, _) => CenterProgress();   // ресайз окна
+
+        _download.Size = new Size(150, 44);
+        _download.Location = new Point(ClientSize.Width - 12 - _download.Width, 7);
         _download.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _download.Click += (_, _) => OnDownload();
         // порядок справа налево: Записать → Сброс → Очистить
-        _reset.Size = new Size(110, 36);
-        _reset.Location = new Point(_download.Location.X - 8 - _reset.Width, 11);
+        _reset.Size = new Size(116, 44);
+        _reset.Location = new Point(_download.Location.X - 8 - _reset.Width, 7);
         _reset.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _reset.Click += (_, _) => OnReset();
-        _clear.Size = new Size(110, 36);
-        _clear.Location = new Point(_reset.Location.X - 8 - _clear.Width, 11);
+        _clear.Size = new Size(116, 44);
+        _clear.Location = new Point(_reset.Location.X - 8 - _clear.Width, 7);
         _clear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _clear.Click += (_, _) => OnClear();
 
-        _flashLabel.Location = new Point(392, 19); // после кнопок «Подсветка» шириной 116
+        _flashLabel.Location = new Point(426, 17); // после кнопок «Подсветка» шириной 130
         footer.Controls.Add(_download);
         footer.Controls.Add(_reset);
         footer.Controls.Add(_clear);
@@ -901,13 +936,13 @@ public class MainForm : Form
     /// Имена «led»/«Led» вместо исторических «layer»: в оригинале параметр
     /// назывался слоем (KEY_Cur_Layer), но по факту это канал подсветки.
     /// </summary>
-    private void FlashLed()
+    private async void FlashLed()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
         byte reportId = _state.ReportId;
         byte led = (byte)_currentLed;         // 1..3 — как KEY_Cur_Layer оригинала (там это называлось layer)
         byte mode = (byte)(_currentLed - 1);  // Led1→режим0, Led2→1, Led3→2
-        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report =>
+        bool ok = await RunFlashAsync(LangService.T("Flashing"), report =>
         {
             report(25, LangService.T("Writing led"));
             if (!_hid.Write(reportId, LedSelectPacket(led))) return false;
@@ -1046,7 +1081,7 @@ public class MainForm : Form
     /// «Записать» — заливает ВСЕ назначенные кнопки (текущий слой),
     /// одной операцией с общим прогрессом.
     /// </summary>
-    private void OnDownload()
+    private async void OnDownload()
     {
         if (!_hid.IsConnected) { ShowFlash(false); return; }
 
@@ -1057,7 +1092,7 @@ public class MainForm : Form
             return;
         }
 
-        bool ok = FlashForm.Run(this, LangService.T("Flashing"), report => WritePlan(plan, report));
+        bool ok = await RunFlashAsync(LangService.T("Flashing"), report => WritePlan(plan, report));
         if (ok) RememberFlashed();
         ShowFlash(ok);
     }
@@ -1160,6 +1195,53 @@ public class MainForm : Form
         _flashTicks = 6; // ~6 с
     }
 
+    /// <summary>
+    /// Заливка с прогрессом в ПОДВАЛЕ (вместо модального окна): полоска по центру
+    /// футера, окно заблокировано на время операции. work получает отчёт
+    /// (процент 0–100, текст этапа) и возвращает успех; работает в фоне,
+    /// UI живой — отчёты приходят через BeginInvoke.
+    /// </summary>
+    private async Task<bool> RunFlashAsync(string title, Func<Action<int, string>, bool> work)
+    {
+        _flashTicks = 0;
+        _flashLabel.Visible = false;      // статус убираем — его место занимает прогресс
+        _progressFill.Width = 0;
+        _progressStage.Text = title;
+        _progressStage.Visible = true;
+        _progressTrack.Visible = true;
+        Enabled = false;                  // блокировка UI, как у модального окна
+        try
+        {
+            return await Task.Run(() =>
+            {
+                try { return work((p, s) => ReportProgress(p, s)); }
+                catch { return false; }
+            });
+        }
+        finally
+        {
+            Enabled = true;
+            _progressStage.Visible = false;
+            _progressTrack.Visible = false;
+        }
+    }
+
+    /// <summary>Отчёт прогресса из фонового потока → в полоску в футере.</summary>
+    private void ReportProgress(int percent, string stage)
+    {
+        try
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            BeginInvoke(() =>
+            {
+                if (IsDisposed) return;
+                _progressFill.Width = _progressTrack.ClientSize.Width * Math.Clamp(percent, 0, 100) / 100;
+                _progressStage.Text = stage;
+            });
+        }
+        catch { /* окно закрывается */ }
+    }
+
     // ================= Слои =================
 
     /// <summary>
@@ -1174,7 +1256,7 @@ public class MainForm : Form
             int idx = i + 1;
             var b = new Button
             {
-                Size = new Size(90, 32),   // строка 23px при DPI 125% + отступы кнопки
+                Size = new Size(90, 36),   // строка 23px при DPI 125% + отступы кнопки
                 Location = new Point(6 + i * 98, 7),
                 TabStop = false,
                 FlatStyle = FlatStyle.Flat,
@@ -1299,7 +1381,7 @@ public class MainForm : Form
             string plain = b.Text.Replace("&&", "&");
             int w = TextRenderer.MeasureText(plain, Font, Size.Empty, TextFormatFlags.SingleLine).Width + 28;
             if (w < 64) w = 64;
-            b.Size = new Size(w, 30);
+            b.Size = new Size(w, 34);
             b.Location = new Point(x, 5);
             x += w + 6;
         }
@@ -1358,6 +1440,11 @@ public class MainForm : Form
         ThemeService.StyleFlat(_reset, ThemeService.KeyIdle);
         ThemeService.StyleFlat(_clear, ThemeService.KeyIdle);
         UpdateLedButtons();
+
+        // прогресс заливки в футере — в цветах темы (рельса + акцентная заливка)
+        _progressTrack.BackColor = ThemeService.KeyIdle;
+        _progressFill.BackColor = ThemeService.Accent;
+        _progressStage.ForeColor = ThemeService.TextSecondary;
 
         foreach (var c in new Control[] { _deviceCombo, _presetCombo })
             ThemeService.ApplyComboTheme((ComboBox)c);

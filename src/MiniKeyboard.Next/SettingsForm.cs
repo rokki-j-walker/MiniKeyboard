@@ -23,7 +23,7 @@ public sealed class SettingsForm : ThemedDialog
     // ---- вкладки ----
     private readonly Button[] _tabButtons = new Button[2];
     private readonly string[] _tabTitles = { "Main", "Interface" };
-    private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 5, 6, 0) };
+    private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
     private int _tabIndex = -1;
 
@@ -60,7 +60,7 @@ public sealed class SettingsForm : ThemedDialog
     private readonly TextBox _hotkeyBox = new()
     {
         Location = new Point(16, 176),
-        Size = new Size(220, 24),
+        Size = new Size(220, 28),
         ReadOnly = true,   // только захват нажатием
     };
 
@@ -137,7 +137,7 @@ public sealed class SettingsForm : ThemedDialog
             int idx = i;
             var b = new Button
             {
-                Size = new Size(140, 30),
+                Size = new Size(140, 36),
                 Location = new Point(6 + i * 146, 5),   // Panel — координаты сами
                 TabStop = false,
                 FlatStyle = FlatStyle.Flat,

@@ -22,7 +22,7 @@ public sealed class FunPage : BasePage
         })
         {
             var (l, m) = (label, mask);
-            r1.Controls.Add(Mk(l, () => { State.AddModifier(m, l); Changed(); }, WidthOf(l), 34, l));
+            r1.Controls.Add(Mk(l, () => { State.AddModifier(m, l); Changed(); }, WidthOf(l), 40, l));
         }
         Controls.Add(r1);
     }
@@ -34,7 +34,7 @@ public sealed class FunPage : BasePage
     /// </summary>
     private int WidthOf(string text)
     {
-        using var font = new Font("Segoe UI", 9.75f);
+        using var font = new Font("Segoe UI", 10.5f);
         return TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.SingleLine).Width + 14;
     }
 }

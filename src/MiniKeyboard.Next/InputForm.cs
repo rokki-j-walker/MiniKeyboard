@@ -5,17 +5,17 @@ namespace MiniKeyboard.Next;
 /// <summary>Простой темизированный диалог ввода строки (имя предустановки), </summary>
 public sealed class InputForm : ThemedDialog
 {
-    private readonly TextBox _box = new() { Location = new Point(16, 70), Size = new Size(300, 24) };
+    private readonly TextBox _box = new() { Location = new Point(16, 90), Size = new Size(300, 30) };
 
     private InputForm(string title, string label, string initial) : base(title)
     {
-        ClientSize = new Size(332, 148); //32 — title bar темизированного диалога
+        ClientSize = new Size(332, 168); // +20 под title bar высоты 52 (дизайн Reframe)
 
-        Controls.Add(new Label { AutoSize = true, Location = new Point(16, 46), Text = label });
+        Controls.Add(new Label { AutoSize = true, Location = new Point(16, 66), Text = label });
         Controls.Add(_box);
 
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(160, 106), Size = new Size(76, 28), FlatStyle = FlatStyle.Flat };
-        var cancel = new Button { Text = LangService.T("Cancel"), DialogResult = DialogResult.Cancel, Location = new Point(244, 106), Size = new Size(76, 28), FlatStyle = FlatStyle.Flat };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(152, 126), Size = new Size(80, 30), FlatStyle = FlatStyle.Flat };
+        var cancel = new Button { Text = LangService.T("Cancel"), DialogResult = DialogResult.Cancel, Location = new Point(240, 126), Size = new Size(80, 30), FlatStyle = FlatStyle.Flat };
         Controls.Add(ok);
         Controls.Add(cancel);
         AcceptButton = ok;

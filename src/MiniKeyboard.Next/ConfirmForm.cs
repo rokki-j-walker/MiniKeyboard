@@ -12,16 +12,16 @@ public sealed class ConfirmForm : ThemedDialog
     {
         AutoSize = true,
         MaximumSize = new Size(428, 0), // перенос по ширине, высота сама
-        Location = new Point(16, 46),
+        Location = new Point(16, 66),   // +20 под title bar высоты 52
     };
 
     private ConfirmForm(string message, string title) : base(title)
     {
-        ClientSize = new Size(460, 146);
+        ClientSize = new Size(460, 166); // +20 под title bar высоты 52 (дизайн Reframe)
         _msg.Text = message;
         Controls.Add(_msg);
 
-        int y = 104;
+        int y = 124;   // +20: содержимое ниже нового (высокого) заголовка
         var yes = new Button
         {
             Text = LangService.T("Yes"),

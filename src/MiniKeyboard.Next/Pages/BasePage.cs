@@ -30,7 +30,7 @@ public abstract class BasePage : FlowLayoutPanel
     /// ids — метки, которые кнопка кладёт в назначение (по умолчанию — текст кнопки);
     /// по ним кнопка выделяется, когда эти метки есть в текущем назначении.
     /// </summary>
-    protected Button Mk(string text, Action onClick, int w = 90, int h = 34, params string[] ids)
+    protected Button Mk(string text, Action onClick, int w = 90, int h = 40, params string[] ids)
     {
         var b = new Button
         {

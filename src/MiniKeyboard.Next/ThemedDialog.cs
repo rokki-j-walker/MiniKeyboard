@@ -11,9 +11,11 @@ public abstract class ThemedDialog : Form
 {
     // protected: производные формы переношу́т его в конец Controls
     // (WinForms докирует с конца — иначе title bar уезжает под контент)
-    protected readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 32 };
-    protected readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(12, 7) };
-    private readonly Button _btnClose = new() { Size = new Size(46, 32), FlatStyle = FlatStyle.Flat, TabStop = false };
+    // высота 52/кнопка 46×52/иконка 32/текст 12 Bold — как в главном окне (дизайн Reframe)
+    protected readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 52 };
+    private readonly PictureBox _titleIcon = new() { Size = new Size(32, 32), Location = new Point(10, 10), SizeMode = PictureBoxSizeMode.Zoom };
+    protected readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(50, 15), Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
+    private readonly Button _btnClose = new() { Size = new Size(46, 52), FlatStyle = FlatStyle.Flat, TabStop = false };
 
     protected ThemedDialog(string title)
     {
@@ -22,7 +24,15 @@ public abstract class ThemedDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        Font = new Font("Segoe UI", 9.75f);
+        Font = new Font("Segoe UI", 10.5f);   // как в главном окне (дизайн Reframe)
+        // иконка приложения: Form.Icon ДО создания handle отдаёт системную
+        // «старую» иконку — берём явно из exe (как в MainForm)
+        try
+        {
+            var exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (exeIcon is not null) Icon = exeIcon;
+        }
+        catch { /* не критично — останется дефолт */ }
         // 1px контрастная рамка: форма красится в цвет рамки, Padding отступает
         // детей — кольцо видно, окно не сливается с фоном другого окна
         Padding = new Padding(1);
@@ -36,12 +46,15 @@ public abstract class ThemedDialog : Form
         // все диалоги модальные → установка DialogResult закрывает ShowDialog
         _btnClose.Click += (_, _) => DialogResult = DialogResult.Cancel;
 
+        _titleIcon.Image = Icon?.ToBitmap();   // Icon уже из exe (выше) — как в главном окне
+
+        _titleBar.Controls.Add(_titleIcon);
         _titleBar.Controls.Add(_titleLabel);
         _titleBar.Controls.Add(_btnClose);
         Controls.Add(_titleBar);
 
         // перетаскивание за заголовок
-        foreach (var c in new Control[] { _titleBar, _titleLabel })
+        foreach (var c in new Control[] { _titleBar, _titleIcon, _titleLabel })
             c.MouseDown += (_, e) =>
             {
                 if (e.Button != MouseButtons.Left) return;
@@ -66,6 +79,7 @@ public abstract class ThemedDialog : Form
         ForeColor = ThemeService.Text;
         _titleBar.BackColor = ThemeService.MenuBg;
         _titleLabel.ForeColor = ThemeService.Text;
+        _titleIcon.BackColor = ThemeService.MenuBg;
         _btnClose.BackColor = ThemeService.MenuBg;
         _btnClose.ForeColor = ThemeService.Text;
         _btnClose.FlatAppearance.MouseOverBackColor = ThemeService.Danger;

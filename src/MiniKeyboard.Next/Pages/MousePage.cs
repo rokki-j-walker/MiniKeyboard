@@ -33,7 +33,7 @@ public sealed class MousePage : BasePage
             string show = LangService.T(id); // подпись на текущем языке
             // id — явно: по умолчанию Mk взял бы переведённый текст и сломал бы подсветку/Summary
             // ширина по замеру текста: RU «Клик по колесу» = 129 px — фикс 130 обрезал
-            var b = Mk(show, () => { State.AddMouse(bytes, id); Changed(); }, WidthOf(show), 40, id);
+            var b = Mk(show, () => { State.AddMouse(bytes, id); Changed(); }, WidthOf(show), 44, id);
             _items.Add((b, id));
             r.Controls.Add(b);
         }
@@ -43,7 +43,7 @@ public sealed class MousePage : BasePage
     /// <summary>Ширина по тексту (+24 на рамку/отступ), шрифт явный — Font до привязки к окну не тот.</summary>
     private static int WidthOf(string text)
     {
-        using var font = new Font("Segoe UI", 9.75f);
+        using var font = new Font("Segoe UI", 10.5f);
         return TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.SingleLine).Width + 24;
     }
 
