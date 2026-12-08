@@ -52,7 +52,14 @@ public class MainForm : Form
     // ================= Кастомный title bar =================
     // высота 36 под кнопки-глифы; тема/язык живут в окне настроек (шестерёнка)
     private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
-    private readonly PictureBox _titleIcon = new() { Size = new Size(16, 16), Location = new Point(8, 10) };
+    private readonly PictureBox _titleIcon = new()
+    {
+        Size = new Size(16, 16),
+        Location = new Point(8, 10),
+        // иконка-картинка больше панельки и обрезалась (режим по умолчанию
+        // Normal = кроп) — масштабируем влезть
+        SizeMode = PictureBoxSizeMode.Zoom,
+    };
     private readonly Label _titleLabel = new() { AutoSize = true, Location = new Point(30, 9), Text = "MINI KeyBoard" };
     private readonly Button _btnSettings = new() { Size = new Size(116, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private readonly Button _btnMin = new() { Size = new Size(46, 36), FlatStyle = FlatStyle.Flat, TabStop = false, Anchor = AnchorStyles.Top | AnchorStyles.Right };
