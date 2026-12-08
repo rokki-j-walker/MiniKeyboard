@@ -125,7 +125,7 @@ public class MainForm : Form
 
     public MainForm()
     {
-        Text = "MINI KeyBoard";
+        Text = Program.AppWindowTitle;
         // иконка приложения: Form.Icon ДО создания handle отдаёт системную
         // «старую» иконку — в трее и заголовке была не наша; берём явно из exe
         try
@@ -624,6 +624,18 @@ public class MainForm : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0312) HotkeyService.Process((uint)(long)m.WParam); // WM_HOTKEY — глобальная клавиша слоя
+
+        // вторая копия запускалась — покажем эту (из трея, если она там)
+        if (m.Msg == Program.WmShowMe)
+        {
+            if (!Visible || WindowState == FormWindowState.Minimized)
+                RestoreFromTray();
+            else
+            {
+                Activate();
+                BringToFront();
+            }
+        }
 
         if (m.Msg == NativeMethods.WM_NCHITTEST && WindowState == FormWindowState.Normal)
         {
