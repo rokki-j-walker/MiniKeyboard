@@ -167,9 +167,11 @@ public class MainForm : Form
         // кастомный title bar: тема/язык в заголовке окна
         FormBorderStyle = FormBorderStyle.None;
         // высота под постоянный блок модификаторов снизу:
-        // 770 − titlebar 52 − шапка 56 − подвал 58 = 604 на сплит;
-        // справа: вкладки 40 + модификаторы 56 → каталогу 528
-        ClientSize = new Size(1240, 770);
+        // 710 − titlebar 52 − шапка 56 − подвал 58 = 544 на сплит;
+        // справа: вкладки 44 + модификаторы 60 → каталогу 340
+        // (710 выбрано по расчёту: KEY 238 + K1–K3 282 + отступы ≈ 540 —
+        //  влезает впритык, лишней пустоты сверху/снизу нет — просьба заказчика)
+        ClientSize = new Size(1240, 710);
         MinimumSize = new Size(1100, 620);
         // пусть Windows решает, где открывать окно (заказчик: не привязываться
         // ко второму монитору — CenterScreen всегда центрировал на одном экране)
@@ -393,10 +395,16 @@ public class MainForm : Form
         };
         split.Panel1.Controls.Add(_grpKeys);
         foreach (var g in _grpEnc) split.Panel1.Controls.Add(g);
+        // группы крутилок прижимаем к низу панели: нижний край K3 = нижний край панели
+        // (= низ блока модификаторов справа) — условная «линия по низу» идёт ровно,
+        // без ступеньки (просьба заказчика); при нехватке места — фикс-позиции
+        split.Panel1.Resize += (_, _) => LayoutEncoderGroups(split.Panel1);
+        LayoutEncoderGroups(split.Panel1);
 
         // постоянный блок модификаторов под каталогом.
-        // 64 = кнопка 40 + margin 4 + Padding 8×2 (56 не вмещало — кнопки подрезались)
-        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 64 };
+        // 60 = Padding 8 + кнопка 40 + margin 4 + Padding 8 — симметрично
+        // сверху/снизу, кнопки ровно по центру блока (64 было не по центру)
+        _mods = new FunPage(_state, OnPageChanged) { Dock = DockStyle.Bottom, Height = 60 };
 
         // в правой панели: сначала Fill (каталог), затем Top (вкладки) и Bottom (модификаторы) —
         // докинг идёт в обратном порядке добавления, Fill должен быть первым.
@@ -1369,9 +1377,22 @@ public class MainForm : Form
         RefreshAssignment();
     }
 
-    /// <summary>Ширины и позиции вкладок по фактическому тексту (при смене языка — заново).</summary>
-    private void LayoutTabs()
+    /// <summary>
+    /// Прижать группы крутилок K1–K3 к низу левой панели: нижний край K3 совпадает
+    /// с нижним краем панели — а это тот же низ, что у блока модификаторов справа
+    /// (Dock=Bottom): условная «линия по низу» идёт ровно, без ступеньки.
+    /// При нехватке места (минимальное окно) — остаются на фиксированных позициях.
+    /// </summary>
+    private void LayoutEncoderGroups(Panel panel)
     {
+        int y3 = Math.Max(panel.ClientSize.Height - _grpEnc[2].Height, 446);
+        _grpEnc[2].Location = new Point(10, y3);
+        _grpEnc[1].Location = new Point(10, y3 - 96);
+        _grpEnc[0].Location = new Point(10, y3 - 192);
+    }
+
+    /// <summary>Ширины и позиции вкладок по фактическому тексту (при смене языка — заново).</summary>
+    private void LayoutTabs()    {
         int x = 6;
         for (int i = 0; i < _tabButtons.Length; i++)
         {
