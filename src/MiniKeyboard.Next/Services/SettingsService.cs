@@ -46,6 +46,12 @@ public static class SettingsService
     /// <summary>Целевой монитор (DeviceName, \\.\DISPLAY1); "" — экран под курсором.</summary>
     public static string OverlayMonitor { get; set; } = "";
 
+    /// <summary>Анимации смены слоя в оверлее (галочка в настройках оверлея).</summary>
+    public static bool OverlayAnimate { get; set; } = true;
+
+    /// <summary>Плавные анимации —60 кадров (~900мс при таймере15мс) вместо ~32.</summary>
+    public static bool OverlaySmooth { get; set; } = true;
+
     private static string Dir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MiniKeyboard.Next");
     private static string FilePath => Path.Combine(Dir, "settings.json");
@@ -71,6 +77,8 @@ public static class SettingsService
             if (s.OverlayOffX is not null) OverlayOffX = Math.Clamp(s.OverlayOffX.Value, -500, 500);
             if (s.OverlayOffY is not null) OverlayOffY = Math.Clamp(s.OverlayOffY.Value, -500, 500);
             if (s.OverlayMonitor is not null) OverlayMonitor = s.OverlayMonitor;
+            if (s.OverlayAnimate is not null) OverlayAnimate = s.OverlayAnimate.Value;
+            if (s.OverlaySmooth is not null) OverlaySmooth = s.OverlaySmooth.Value;
         }
         catch { /* повреждённый файл — дефолты */ }
     }
@@ -96,6 +104,8 @@ public static class SettingsService
                 OverlayOffX = OverlayOffX,
                 OverlayOffY = OverlayOffY,
                 OverlayMonitor = OverlayMonitor,
+                OverlayAnimate = OverlayAnimate,
+                OverlaySmooth = OverlaySmooth,
             };
             File.WriteAllText(FilePath, JsonSerializer.Serialize(s,
                 new JsonSerializerOptions { WriteIndented = true }));
@@ -119,5 +129,7 @@ public static class SettingsService
         public int? OverlayOffX { get; set; }
         public int? OverlayOffY { get; set; }
         public string? OverlayMonitor { get; set; }
+        public bool? OverlayAnimate { get; set; }
+        public bool? OverlaySmooth { get; set; }
     }
 }

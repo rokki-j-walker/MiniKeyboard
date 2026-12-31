@@ -81,5 +81,8 @@
   "Show test overlay": "Показать тестовый оверлей",
   "Done": "Готово",
   "Under the cursor": "Под курсором",
-  "Layer": "Слой"
+  "Layer": "Слой",
+  "Animate layer changes": "Анимации смены слоя",
+  "Smooth animations (60 frames)": "Плавные анимации (60 кадров)",
+  "Overlay": "Оверлей"
 }

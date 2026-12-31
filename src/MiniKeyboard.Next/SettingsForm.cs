@@ -21,11 +21,14 @@ public sealed class SettingsForm : ThemedDialog
     }
 
     // ---- вкладки ----
-    private readonly Button[] _tabButtons = new Button[2];
-    private readonly string[] _tabTitles = { "Main", "Interface" };
+    private readonly Button[] _tabButtons = new Button[3];
+    private readonly string[] _tabTitles = { "Main", "Interface", "Overlay" };
     private readonly Panel _tabs = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 5, 6, 0) };
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
     private int _tabIndex = -1;
+
+    // ---- вкладка «Оверлей» ----
+    private readonly OverlaySettingsPage _overlayPage = new();
 
     // ---- вкладка «Основная» ----
     private readonly CheckBox _autostart = new()
@@ -79,14 +82,6 @@ public sealed class SettingsForm : ThemedDialog
         Width = 200,
         Location = new Point(120, 52),
     };
-    /// <summary>Кнопка отдельного окна настроек оверлея раскладки (0.0.3).</summary>
-    private readonly Button _overlayBtn = new()
-    {
-        Size = new Size(260, 38),
-        Location = new Point(16, 96),
-        FlatStyle = FlatStyle.Flat,
-        TabStop = false,
-    };
 
     /// <summary>Идентификаторы тем параллельно со строками в _themeCombo
     /// (owner-draw ThemeService рисует ToString() элемента — поэтому в комбо
@@ -110,18 +105,19 @@ public sealed class SettingsForm : ThemedDialog
 
     private SettingsForm() : base("Settings")
     {
-        ClientSize = new Size(460, 380);
-        MinimumSize = new Size(480, 410);
+        // высота под3 вкладки (title52 + tabs44 + страница оверлея600)
+        ClientSize = new Size(540, 716);
+        MinimumSize = new Size(540, 716);
         MaximizeBox = false;
         MinimizeBox = false;
 
         ThemeService.StyleCombo(_themeCombo);
         ThemeService.StyleCombo(_langCombo);
-        ThemeService.StyleFlat(_overlayBtn, ThemeService.KeyIdle);
 
         BuildTabs();
         BuildGeneralPage();
         BuildAppearancePage();
+        BuildOverlayPage();
 
         // мгновенная реакция на смену темы/языка из самого окна настроек
         ThemeService.Changed += OnThemeChanged;
@@ -237,9 +233,6 @@ public sealed class SettingsForm : ThemedDialog
         page.Controls.Add(_themeCombo);
         page.Controls.Add(_langCaption);
         page.Controls.Add(_langCombo);
-        page.Controls.Add(_overlayBtn);
-
-        _overlayBtn.Click += (_, _) => OverlaySettingsForm.Open(this);
 
         _themeCombo.SelectedIndexChanged += (_, _) =>
         {
@@ -255,6 +248,12 @@ public sealed class SettingsForm : ThemedDialog
         };
 
         _host.Controls.Add(page);
+    }
+
+    /// <summary>Вкладка «Оверлей» — настройки оверлея раскладки (0.0.3a).</summary>
+    private void BuildOverlayPage()
+    {
+        _host.Controls.Add(_overlayPage);   // порядок = индекс вкладки (третья)
     }
 
     private void ShowTab(int index)
@@ -298,7 +297,7 @@ public sealed class SettingsForm : ThemedDialog
     {
         ApplyDialogTheme();
         StyleTabs();
-        ThemeService.StyleFlat(_overlayBtn, ThemeService.KeyIdle);
+        _overlayPage.ApplyTheme();
         ThemeService.ApplyComboTheme(_themeCombo);
         ThemeService.ApplyComboTheme(_langCombo);
         UpdateTrayAutostartState(); // перекрасить заблокированную под-галочку
@@ -340,7 +339,7 @@ public sealed class SettingsForm : ThemedDialog
 
         _themeCaption.Text = LangService.T("Theme");
         _langCaption.Text = LangService.T("Language");
-        _overlayBtn.Text = $"{LangService.T("Layer overlay")}…";
+        _overlayPage.ApplyLanguage();
 
         // список тем — переведённые названия + параллельный список Id
         // (owner-draw рисует ToString() элемента, Format не используется)

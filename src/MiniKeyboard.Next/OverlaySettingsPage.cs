@@ -3,16 +3,17 @@ using MiniKeyboard.Next.Services;
 namespace MiniKeyboard.Next;
 
 /// <summary>
-/// Отдельное окно настроек оверлея раскладки (0.0.3) — открывается кнопкой
-/// из настроек. Настройки живые (применяются и сохраняются мгновенно), состав
-/// и поведение — как в MCCompanion: вкл/выкл, прозрачность, позиция (эскиз
-/// экрана с9 точками + сдвиги), монитор, кнопка тестового показа.
+/// Страница настроек оверлея раскладки (0.0.3a) — вкладка «Оверлей» в окне
+/// настроек. Состав и поведение — как в MCCompanion: вкл/выкл, анимации,
+/// прозрачность, позиция (эскиз экрана с9 точками + сдвиги), монитор,
+/// кнопка тестового показа. Настройки живые (применяются и сохраняются
+/// мгновенно), хранятся в settings.json.
 /// </summary>
-public sealed class OverlaySettingsForm : ThemedDialog
+public sealed class OverlaySettingsPage : UserControl
 {
-    private static OverlaySettingsForm? _open;   // одна копия: повторное открытие фокусирует текущее
-
     private readonly CheckBox _on;
+    private readonly CheckBox _animateCheck;   // вкл/выкл анимации смены слоя
+    private readonly CheckBox _smoothCheck;    // «плавные» —60 кадров
     private readonly Label _opacityLabel;
     private readonly TrackBar _opacityTrack;
     private readonly Label _opacityValue;
@@ -27,49 +28,46 @@ public sealed class OverlaySettingsForm : ThemedDialog
     private readonly Label _monitorLabel;
     private readonly ComboBox _monitorCombo;
     private readonly Button _testBtn;
-    private readonly Button _doneBtn;
 
     private readonly Control[] _dependent;   // контролы, живущие с галкой вкл/выкл
     private bool _loading;                   // не реагировать на события при заполнении
-    private LayerOverlayForm? _testOverlay;  // живёт до закрытия окна (скрывается по таймеру)
+    private LayerOverlayForm? _testOverlay;  // живёт до закрытия окна настроек
     private Screen[] _screens = Array.Empty<Screen>();   // параллельно items комбо (индекс0 = авто)
 
-    /// <summary>Показать окно настроек оверлея (модально к настройкам).</summary>
-    public static void Open(IWin32Window owner)
+    public OverlaySettingsPage()
     {
-        if (_open is { IsDisposed: false })
-        {
-            _open.Activate();
-            return;
-        }
-        _open = new OverlaySettingsForm();
-        _open.ShowDialog(owner);
-        _open = null;
-    }
-
-    private OverlaySettingsForm() : base("Layer overlay")
-    {
-        ClientSize = new Size(500, 664);
-        MinimumSize = new Size(520, 700);
-        MaximizeBox = false;
-        MinimizeBox = false;
+        Size = new Size(500, 600);
+        BackColor = Color.Transparent;
 
         _on = new CheckBox
         {
             AutoSize = true,
-            Location = new Point(16, 66),
+            Location = new Point(16, 8),
             Text = "",   // задаётся в ApplyLanguage
+        };
+
+        _animateCheck = new CheckBox
+        {
+            AutoSize = true,
+            Location = new Point(16, 38),
+            Text = "",
+        };
+        _smoothCheck = new CheckBox
+        {
+            AutoSize = true,
+            Location = new Point(16, 68),
+            Text = "",
         };
 
         _opacityLabel = new Label
         {
-            Location = new Point(16, 100),
+            Location = new Point(16, 102),
             Size = new Size(130, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
         _opacityTrack = new TrackBar
         {
-            Location = new Point(150, 96),
+            Location = new Point(150, 98),
             Size = new Size(240, 56),   // нативный минимум толщины TrackBar (~56 по DPI)
             Minimum = 10,
             Maximum = 95,
@@ -79,14 +77,14 @@ public sealed class OverlaySettingsForm : ThemedDialog
         };
         _opacityValue = new Label
         {
-            Location = new Point(396, 100),
+            Location = new Point(396, 102),
             Size = new Size(60, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
 
         _anchorLabel = new Label
         {
-            Location = new Point(16, 158),
+            Location = new Point(16, 160),
             Size = new Size(440, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
@@ -95,7 +93,7 @@ public sealed class OverlaySettingsForm : ThemedDialog
         {
             // вертикальный: вверх = оверлей вверх (Value = -OffY: у вертикального
             // ползунка минимум снизу, а положительный OffY — это вниз)
-            Location = new Point(16, 186),
+            Location = new Point(16, 188),
             Size = new Size(56, 214),
             Orientation = Orientation.Vertical,
             Minimum = -500,
@@ -107,13 +105,13 @@ public sealed class OverlaySettingsForm : ThemedDialog
 
         _picker = new PositionPicker
         {
-            Location = new Point(80, 186),
+            Location = new Point(80, 188),
             Size = new Size(380, 214),
         };
 
         _offXTrack = new TrackBar
         {
-            Location = new Point(80, 406),
+            Location = new Point(80, 408),
             Size = new Size(380, 56),
             Minimum = -500,
             Maximum = 500,
@@ -124,27 +122,27 @@ public sealed class OverlaySettingsForm : ThemedDialog
 
         _offXLabel = new Label
         {
-            Location = new Point(16, 470),
+            Location = new Point(16, 472),
             Size = new Size(110, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
         _offX = new NumericUpDown
         {
-            Location = new Point(126, 468),
+            Location = new Point(126, 470),
             Size = new Size(70, 24),
             Minimum = -500,
             Maximum = 500,
         };
         _offY = new NumericUpDown
         {
-            Location = new Point(204, 468),
+            Location = new Point(204, 470),
             Size = new Size(70, 24),
             Minimum = -500,
             Maximum = 500,
         };
         _pxLabel = new Label
         {
-            Location = new Point(280, 470),
+            Location = new Point(280, 472),
             Size = new Size(40, 23),
             Text = "px",
             TextAlign = ContentAlignment.MiddleLeft,
@@ -152,32 +150,23 @@ public sealed class OverlaySettingsForm : ThemedDialog
 
         _monitorLabel = new Label
         {
-            Location = new Point(16, 508),
+            Location = new Point(16, 510),
             Size = new Size(90, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
         _monitorCombo = new ComboBox
         {
-            Location = new Point(110, 506),
+            Location = new Point(110, 508),
             Size = new Size(350, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
         };
 
         _testBtn = new Button
         {
-            Location = new Point(16, 548),
+            Location = new Point(16, 550),
             Size = new Size(300, 36),
             FlatStyle = FlatStyle.Flat,
             TabStop = false,
-        };
-
-        _doneBtn = new Button
-        {
-            Location = new Point(500 - 16 - 96, 606),
-            Size = new Size(96, 38),
-            FlatStyle = FlatStyle.Flat,
-            TabStop = false,
-            DialogResult = DialogResult.OK,
         };
 
         _dependent = new Control[]
@@ -187,22 +176,18 @@ public sealed class OverlaySettingsForm : ThemedDialog
             _monitorLabel, _monitorCombo, _testBtn,
         };
 
-        foreach (Control c in new Control[] { _on, _opacityLabel, _opacityTrack, _opacityValue,
+        foreach (Control c in new Control[] { _on, _animateCheck, _smoothCheck, _opacityLabel, _opacityTrack, _opacityValue,
             _anchorLabel, _offYTrack, _picker, _offXTrack, _offXLabel, _offX, _offY, _pxLabel,
-            _monitorLabel, _monitorCombo, _testBtn, _doneBtn })
+            _monitorLabel, _monitorCombo, _testBtn })
             Controls.Add(c);
 
         BuildMonitorList();
         WireEvents();
         LoadFromSettings();
-
-        ThemeService.StyleFlat(_testBtn, ThemeService.KeyIdle);
-        ThemeService.StyleFlat(_doneBtn, ThemeService.Accent, ThemeService.OnAccent);
-        ThemeService.StyleCombo(_monitorCombo);
-        ApplyDialogTheme();
+        ApplyTheme();
         ApplyLanguage();
 
-        FormClosed += (_, _) =>
+        Disposed += (_, _) =>
         {
             _testOverlay?.Dispose();
             _testOverlay = null;
@@ -240,6 +225,20 @@ public sealed class OverlaySettingsForm : ThemedDialog
             SettingsService.LayerOverlayOn = _on.Checked;
             SettingsService.Save();
             UpdateEnabled();
+        };
+
+        _animateCheck.CheckedChanged += (_, _) =>
+        {
+            if (_loading) return;
+            SettingsService.OverlayAnimate = _animateCheck.Checked;
+            SettingsService.Save();
+            UpdateEnabled();
+        };
+        _smoothCheck.CheckedChanged += (_, _) =>
+        {
+            if (_loading) return;
+            SettingsService.OverlaySmooth = _smoothCheck.Checked;
+            SettingsService.Save();
         };
 
         _opacityTrack.Scroll += (_, _) =>
@@ -303,10 +302,7 @@ public sealed class OverlaySettingsForm : ThemedDialog
         _testBtn.Click += (_, _) => ShowTest();
     }
 
-    /// <summary>
-    /// Показать тестовый оверлей текущими настройками. Два показа подряд
-    /// (через350мс) — видна анимация смены: свайп при одинаковом размере.
-    /// </summary>
+    /// <summary>Показать тестовый оверлей текущими настройками. Два показа подряд — видна анимация.</summary>
     private void ShowTest()
     {
         _testOverlay ??= new LayerOverlayForm();
@@ -341,6 +337,8 @@ public sealed class OverlaySettingsForm : ThemedDialog
                 (LangService.T("Play/Pause"), OverlayGlyph.TurnRight),
             },
             SettingsService.OverlayOpacity,
+            SettingsService.OverlayAnimate,
+            SettingsService.OverlaySmooth,
             SettingsService.OverlayAnchor,
             SettingsService.OverlayOffX,
             SettingsService.OverlayOffY,
@@ -353,6 +351,8 @@ public sealed class OverlaySettingsForm : ThemedDialog
     {
         _loading = true;
         _on.Checked = SettingsService.LayerOverlayOn;
+        _animateCheck.Checked = SettingsService.OverlayAnimate;
+        _smoothCheck.Checked = SettingsService.OverlaySmooth;
         _opacityTrack.Value = Math.Clamp(SettingsService.OverlayOpacity, 10, 95);
         _opacityValue.Text = $"{_opacityTrack.Value}%";
         _picker.Anchor = Math.Clamp(SettingsService.OverlayAnchor, 0, 8);
@@ -374,22 +374,32 @@ public sealed class OverlaySettingsForm : ThemedDialog
         UpdateEnabled();
     }
 
-    /// <summary>Оверлей выключен — остальные настройки недоступны.</summary>
+    /// <summary>Оверлей выключен — остальные настройки недоступны; анимации выключены — «плавные» недоступны.</summary>
     private void UpdateEnabled()
     {
         foreach (Control c in _dependent) c.Enabled = _on.Checked;
+        _smoothCheck.Enabled = _on.Checked && _animateCheck.Checked;
     }
 
-    private void ApplyLanguage()
+    /// <summary>Перекрасить элементы в цвета текущей темы (вызывается из окна настроек).</summary>
+    public void ApplyTheme()
+    {
+        ThemeService.StyleFlat(_testBtn, ThemeService.KeyIdle);
+        ThemeService.StyleCombo(_monitorCombo);
+    }
+
+    /// <summary>Обновить подписи (вызывается при смене языка).</summary>
+    public void ApplyLanguage()
     {
         _loading = true;
         _on.Text = LangService.T("Show layer overlay");
+        _animateCheck.Text = LangService.T("Animate layer changes");
+        _smoothCheck.Text = LangService.T("Smooth animations (60 frames)");
         _opacityLabel.Text = LangService.T("Opacity:");
         _anchorLabel.Text = LangService.T("Position (click on screen):");
         _offXLabel.Text = LangService.T("Offset X / Y:");
         _monitorLabel.Text = LangService.T("Monitor:");
         _testBtn.Text = LangService.T("Show test overlay");
-        _doneBtn.Text = LangService.T("Done");
         if (_monitorCombo.Items.Count > 0)
             _monitorCombo.Items[0] = LangService.T("Under the cursor");
         _loading = false;

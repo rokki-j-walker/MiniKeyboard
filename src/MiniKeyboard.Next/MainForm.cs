@@ -1330,7 +1330,7 @@ public class MainForm : Form
     /// <summary>
     /// Показать оверлей текущей раскладки (0.0.3): номер слоя, действия назначенных
     /// клавиш капсулой в строку и действия крутилок — по одной на строку. Вызывается
-    /// при смене слоя и при запуске; настройки — отдельное окно (OverlaySettingsForm).
+    /// при смене слоя и при запуске; настройки — вкладка «Оверлей» в настройках.
     /// </summary>
     private void ShowLayerOverlay()
     {
@@ -1365,6 +1365,8 @@ public class MainForm : Form
             keys,
             enc,
             SettingsService.OverlayOpacity,
+            SettingsService.OverlayAnimate,
+            SettingsService.OverlaySmooth,
             SettingsService.OverlayAnchor,
             SettingsService.OverlayOffX,
             SettingsService.OverlayOffY,

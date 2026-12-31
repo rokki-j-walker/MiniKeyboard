@@ -52,9 +52,13 @@ public sealed class LayerOverlayForm : Form
     private const int IconGap = 7;       // плашка → текст
 
     // ---- анимация (0.0.3a): фон ПЛАВНО меняет размер, контент внутри свайпится) ----
-    private const int AnimMs = 250;      // длительность
-    private const int TickMs = 20;       // кадр (~12–15 кадров на анимацию — дёшево)
-    private const int AnimStep = 100 * TickMs / AnimMs;   // прирост progress за кадр
+    // Обычный режим: таймер15мс ×480мс ≈32 кадра (заказчик: «минимум30, иначе дергано»).
+    // «Плавные» (галочка):60 кадров ≈900мс при том же таймере.
+    // Отсчёт по Stopwatch (а не по счётчику тиков) — длительность точная при джиттере.
+    private const int AnimMs = 480;       // обычный режим
+    private const int SmoothMs = 900;     // плавный режим (~60 кадров)
+    private const int TickMs = 15;        // кадр
+    private int _animMs = AnimMs;         // длительность текущей анимации
 
     private int _layer = 1;
     private readonly List<(string Text, OverlayGlyph Glyph)> _keys = new();
@@ -76,9 +80,16 @@ public sealed class LayerOverlayForm : Form
 
     private readonly System.Windows.Forms.Timer _hideTimer;
     private readonly System.Windows.Forms.Timer _animTimer;
-    private int _anim;                  // progress0..100
+    private readonly System.Diagnostics.Stopwatch _animClock = new();
     private double _t;                  // ease-out прогресс текущего кадра (для свайпа)
-    private double _baseOpacity = 0.7;  // настроенная прозрачность (без fade — просто значение)
+    private bool _swipeForward = true;  // рост слоя — вперёд (новый справа), уменьшение — в другую сторону
+    private double _baseOpacity = 0.7;  // настроенная прозрачность
+    private bool _animate = true;       // галочка «Анимации смены слоя» (выкл — всё мгновенно, включая fade)
+
+    /// <summary>Режим текущей анимации.</summary>
+    private enum AnimMode { None, Swipe, FadeIn, FadeOut }
+
+    private AnimMode _mode = AnimMode.None;
 
     public LayerOverlayForm()
     {
@@ -88,17 +99,63 @@ public sealed class LayerOverlayForm : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Back;
 
-        _hideTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-        _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); Hide(); };
-
+        // сначала anim-таймер: лямбда hide-таймера обращается к _animTimer
         _animTimer = new System.Windows.Forms.Timer { Interval = TickMs };
         _animTimer.Tick += (_, _) =>
         {
-            _anim += AnimStep;
-            if (_anim >= 100) { _anim = 100; _animTimer.Stop(); }
-            _t = EaseOut(_anim / 100.0);
-            ApplySize(LerpSize(_prevSize, _newSize, _t));   // фон растягивается/сужается
-            Invalidate();                                    // контент — свайп (OnPaint)
+            double p = Math.Min(1.0, _animClock.Elapsed.TotalMilliseconds / _animMs);
+            switch (_mode)
+            {
+                case AnimMode.Swipe:
+                    _t = EaseOut(p);
+                    if (p >= 1)
+                    {
+                        _animTimer.Stop();
+                        _animClock.Stop();
+                        _mode = AnimMode.None;
+                        Invalidate();   // финальный кадр — только новый контент
+                        return;
+                    }
+                    ApplySize(LerpSize(_prevSize, _newSize, _t));   // фон растягивается/сужается
+                    Invalidate();                                    // контент — свайп (OnPaint)
+                    break;
+
+                case AnimMode.FadeIn:
+                    Opacity = _baseOpacity * p;
+                    if (p >= 1)
+                    {
+                        _animTimer.Stop();
+                        _animClock.Stop();
+                        _mode = AnimMode.None;
+                        Opacity = _baseOpacity;
+                    }
+                    break;
+
+                case AnimMode.FadeOut:
+                    Opacity = _baseOpacity * (1 - p);
+                    if (p >= 1)
+                    {
+                        _animTimer.Stop();
+                        _animClock.Stop();
+                        _mode = AnimMode.None;
+                        Hide();
+                    }
+                    break;
+            }
+        };
+
+        _hideTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        _hideTimer.Tick += (_, _) =>
+        {
+            _hideTimer.Stop();
+            if (_animate)
+            {
+                // fade-out перед исчезанием
+                _mode = AnimMode.FadeOut;
+                _animClock.Restart();
+                _animTimer.Start();
+            }
+            else Hide();   // анимации выключены — мгновенно
         };
     }
 
@@ -158,6 +215,8 @@ public sealed class LayerOverlayForm : Form
     /// <param name="keys">Действия назначенных клавиш (пустые не передаются).</param>
     /// <param name="encoders">Действия крутилок (только действие).</param>
     /// <param name="opacityPercent">Прозрачность10..95 (%).</param>
+    /// <param name="animate">Анимация смены слоя (галочка в настройках); false — мгновенно.</param>
+    /// <param name="smooth">Плавная анимация —60 кадров (~900мс).</param>
     /// <param name="anchor">Точка привязки0..8: col = anchor%3, row = anchor/3.</param>
     /// <param name="offX">Сдвиг по X, px.</param>
     /// <param name="offY">Сдвиг по Y, px.</param>
@@ -167,6 +226,8 @@ public sealed class LayerOverlayForm : Form
         IReadOnlyList<(string Text, OverlayGlyph Glyph)> keys,
         IReadOnlyList<(string Text, OverlayGlyph Glyph)> encoders,
         int opacityPercent,
+        bool animate,
+        bool smooth,
         int anchor,
         int offX,
         int offY,
@@ -183,6 +244,9 @@ public sealed class LayerOverlayForm : Form
             _prevKeys.AddRange(_keys);
             _prevEncoders.Clear();
             _prevEncoders.AddRange(_encoders);
+            // направление: слой вырос — новый въезжает справа (вперёд);
+            // слой уменьшился — въезжает слева (назад)
+            _swipeForward = layer >= _prevLayer;
         }
 
         _layer = layer;
@@ -192,7 +256,8 @@ public sealed class LayerOverlayForm : Form
         _encoders.AddRange(encoders);
 
         _baseOpacity = Math.Clamp(opacityPercent, 5, 100) / 100.0;
-        Opacity = _baseOpacity;   // fade нет — прозрачность просто держится
+        _animate = animate;
+        _animMs = smooth ? SmoothMs : AnimMs;
 
         _anchor = Math.Clamp(anchor, 0, 8);
         _offX = offX;
@@ -201,20 +266,34 @@ public sealed class LayerOverlayForm : Form
 
         _newSize = MeasureContent();
 
-        if (!wasVisible)
+        if (!animate)
         {
-            // первый показ — сразу финальный размер, без анимации
+            // анимации выключены — всё мгновенно (и появление, и смена, и исчезание)
             _animTimer.Stop();
-            _anim = 100;
+            _animClock.Stop();
+            _mode = AnimMode.None;
             _t = 1;
+            Opacity = _baseOpacity;
             ApplySize(_newSize);
+        }
+        else if (!wasVisible)
+        {
+            // появление — fade-in (фон уже финального размера, проявляем прозрачностью)
+            _animTimer.Stop();
+            _mode = AnimMode.FadeIn;
+            ApplySize(_newSize);
+            Opacity = 0;
+            _animClock.Restart();
+            _animTimer.Start();
         }
         else
         {
             // смена слоя — плавный размер + свайп контента
-            _anim = 0;
+            _mode = AnimMode.Swipe;
             _t = 0;
+            Opacity = _baseOpacity;   // если ловили середину fade-out — возвращаем
             _animTimer.Stop();
+            _animClock.Restart();
             _animTimer.Start();
         }
 
@@ -278,19 +357,20 @@ public sealed class LayerOverlayForm : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(BackColor);   // фон всегда на месте — двигается только контент
 
-        if (_anim < 100 && _prevKeys.Count + _prevEncoders.Count > 0)
+        if (_mode == AnimMode.Swipe && _prevKeys.Count + _prevEncoders.Count > 0)
         {
-            float p = (float)_t;   // ease-out прогресс текущего кадра
+            float p = (float)_t;          // ease-out прогресс текущего кадра
+            float dir = _swipeForward ? 1 : -1;   // рост слоя — вперёд, уменьшение — назад
 
-            // старый контент уезжает влево
+            // старый контент уезжает: вперёд — влево, назад — вправо
             var state = g.Save();
-            g.TranslateTransform(-p * Width, 0);
+            g.TranslateTransform(-dir * p * Width, 0);
             DrawContent(g, _prevLayer, _prevKeys, _prevEncoders);
             g.Restore(state);
 
-            // новый въезжает справа
+            // новый въезжает: вперёд — справа, назад — слева
             state = g.Save();
-            g.TranslateTransform((1 - p) * Width, 0);
+            g.TranslateTransform(dir * (1 - p) * Width, 0);
             DrawContent(g, _layer, _keys, _encoders);
             g.Restore(state);
         }
