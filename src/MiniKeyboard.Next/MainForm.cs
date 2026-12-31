@@ -117,6 +117,9 @@ public class MainForm : Form
     private readonly Button _clear = new();    // «Очистить» — сбросить всё сразу
     private readonly Label _flashLabel = new() { AutoSize = true, Visible = false, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
 
+    // ---- оверлей раскладки (0.0.3): показ при смене слоя и при запуске ----
+    private LayerOverlayForm? _layerOverlay;
+
     // ---- прогресс заливки в подвале (вместо модального окна) ----
     // трек по центру футера: тёмная «рельса» + акцентная заливка в стиле приложения
     private readonly Panel _progressTrack = new()
@@ -203,9 +206,11 @@ public class MainForm : Form
             // глобальная горячая клавиша слоя — регистрируем после создания handle
             HotkeyService.Register(Handle);
             HotkeyService.Pressed += OnLayerHotkey;
+            // оверлей раскладки при запуске — после прогрузки пресета/слоёв
+            BeginInvoke(new Action(ShowLayerOverlay));
         };
         BuildTray();
-        FormClosed += (_, _) => _tray?.Dispose();
+        FormClosed += (_, _) => { _tray?.Dispose(); _layerOverlay?.Dispose(); };
         FormClosing += (_, e) =>
         {
 
@@ -1318,7 +1323,61 @@ public class MainForm : Form
         RefreshAssignment();
         UpdateLayerBar();
         SetStatus(_hid.IsConnected); // статус не менялся, но на всякий случай перерисовать
+        ShowLayerOverlay();          // всплывающий оверлей новой раскладки (0.0.3)
         return true;
+    }
+
+    /// <summary>
+    /// Показать оверлей текущей раскладки (0.0.3): номер слоя, действия назначенных
+    /// клавиш капсулой в строку и действия крутилок — по одной на строку. Вызывается
+    /// при смене слоя и при запуске; настройки — отдельное окно (OverlaySettingsForm).
+    /// </summary>
+    private void ShowLayerOverlay()
+    {
+        if (!SettingsService.LayerOverlayOn) return;
+        _layerOverlay ??= new LayerOverlayForm();
+
+        // только назначенные: пустые («---») в оверлей не попадают;
+        // глиф: кнопка = квадратик, поворот крутилки = кружок со стрелкой,
+        // нажатие крутилки (Centre) = закрашенный кружок
+        var keys = new List<(string Text, OverlayGlyph Glyph)>();
+        for (int n = 1; n <= 12; n++)
+        {
+            string action = _state.Describe(n);
+            if (action != "") keys.Add((LangService.T(action), OverlayGlyph.Key));
+        }
+        var enc = new List<(string Text, OverlayGlyph Glyph)>();
+        for (int i = 0; i < 9; i++)
+        {
+            string action = _state.Describe(13 + i);
+            if (action == "") continue;
+            // i%3: 0=Left (поворот влево), 1=Centre (нажатие), 2=Right (поворот вправо)
+            enc.Add((LangService.T(action), (i % 3) switch
+            {
+                0 => OverlayGlyph.TurnLeft,
+                1 => OverlayGlyph.Press,
+                _ => OverlayGlyph.TurnRight,
+            }));
+        }
+
+        _layerOverlay.ShowLayer(
+            LayerService.Current,
+            keys,
+            enc,
+            SettingsService.OverlayOpacity,
+            SettingsService.OverlayAnchor,
+            SettingsService.OverlayOffX,
+            SettingsService.OverlayOffY,
+            MonitorOf(SettingsService.OverlayMonitor));
+    }
+
+    /// <summary>Монитор по DeviceName ("" и не найден → null = экран под курсором).</summary>
+    private static Screen? MonitorOf(string deviceName)
+    {
+        foreach (var s in Screen.AllScreens)
+            if (string.Equals(s.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase))
+                return s;
+        return null;
     }
 
     /// <summary>Перерисовать кнопки слоёв и галочку по текущему состоянию LayerService.</summary>

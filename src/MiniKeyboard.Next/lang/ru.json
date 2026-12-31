@@ -71,5 +71,15 @@
   "Ocean": "Океан",
   "Forest": "Лес",
   "Sunset": "Закат",
-  "Violet": "Фиолетовая"
+  "Violet": "Фиолетовая",
+  "Layer overlay": "Оверлей раскладки",
+  "Show layer overlay": "Показывать оверлей раскладки",
+  "Opacity:": "Прозрачность:",
+  "Position (click on screen):": "Позиция (клик по экрану):",
+  "Offset X / Y:": "Сдвиг X / Y:",
+  "Monitor:": "Монитор:",
+  "Show test overlay": "Показать тестовый оверлей",
+  "Done": "Готово",
+  "Under the cursor": "Под курсором",
+  "Layer": "Слой"
 }

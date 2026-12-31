@@ -79,6 +79,14 @@ public sealed class SettingsForm : ThemedDialog
         Width = 200,
         Location = new Point(120, 52),
     };
+    /// <summary>Кнопка отдельного окна настроек оверлея раскладки (0.0.3).</summary>
+    private readonly Button _overlayBtn = new()
+    {
+        Size = new Size(260, 38),
+        Location = new Point(16, 96),
+        FlatStyle = FlatStyle.Flat,
+        TabStop = false,
+    };
 
     /// <summary>Идентификаторы тем параллельно со строками в _themeCombo
     /// (owner-draw ThemeService рисует ToString() элемента — поэтому в комбо
@@ -109,6 +117,7 @@ public sealed class SettingsForm : ThemedDialog
 
         ThemeService.StyleCombo(_themeCombo);
         ThemeService.StyleCombo(_langCombo);
+        ThemeService.StyleFlat(_overlayBtn, ThemeService.KeyIdle);
 
         BuildTabs();
         BuildGeneralPage();
@@ -228,6 +237,9 @@ public sealed class SettingsForm : ThemedDialog
         page.Controls.Add(_themeCombo);
         page.Controls.Add(_langCaption);
         page.Controls.Add(_langCombo);
+        page.Controls.Add(_overlayBtn);
+
+        _overlayBtn.Click += (_, _) => OverlaySettingsForm.Open(this);
 
         _themeCombo.SelectedIndexChanged += (_, _) =>
         {
@@ -286,6 +298,7 @@ public sealed class SettingsForm : ThemedDialog
     {
         ApplyDialogTheme();
         StyleTabs();
+        ThemeService.StyleFlat(_overlayBtn, ThemeService.KeyIdle);
         ThemeService.ApplyComboTheme(_themeCombo);
         ThemeService.ApplyComboTheme(_langCombo);
         UpdateTrayAutostartState(); // перекрасить заблокированную под-галочку
@@ -327,6 +340,7 @@ public sealed class SettingsForm : ThemedDialog
 
         _themeCaption.Text = LangService.T("Theme");
         _langCaption.Text = LangService.T("Language");
+        _overlayBtn.Text = $"{LangService.T("Layer overlay")}…";
 
         // список тем — переведённые названия + параллельный список Id
         // (owner-draw рисует ToString() элемента, Format не используется)

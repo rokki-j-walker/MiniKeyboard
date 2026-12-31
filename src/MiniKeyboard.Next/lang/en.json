@@ -71,5 +71,15 @@
   "Ocean": "Ocean",
   "Forest": "Forest",
   "Sunset": "Sunset",
-  "Violet": "Violet"
+  "Violet": "Violet",
+  "Layer overlay": "Layer overlay",
+  "Show layer overlay": "Show layer overlay",
+  "Opacity:": "Opacity:",
+  "Position (click on screen):": "Position (click on screen):",
+  "Offset X / Y:": "Offset X / Y:",
+  "Monitor:": "Monitor:",
+  "Show test overlay": "Show test overlay",
+  "Done": "Done",
+  "Under the cursor": "Under the cursor",
+  "Layer": "Layer"
 }
