@@ -91,6 +91,15 @@ public sealed class LayerOverlayForm : Form
 
     public LayerOverlayForm()
     {
+        // двойная буферизация — без неё каждый кадр анимации стирает фон
+        // и рисует заново: текст мерцает на60 FPS (жалоба заказчика)
+        SetStyle(ControlStyles.AllPaintingInWmPaint
+               | ControlStyles.UserPaint
+               | ControlStyles.OptimizedDoubleBuffer
+               | ControlStyles.ResizeRedraw, true);
+        DoubleBuffered = true;
+        UpdateStyles();
+
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
