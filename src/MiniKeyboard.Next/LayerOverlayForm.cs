@@ -52,12 +52,13 @@ public sealed class LayerOverlayForm : Form
     private const int IconGap = 7;       // плашка → текст
 
     // ---- анимация (0.0.3a): фон ПЛАВНО меняет размер, контент внутри свайпится) ----
-    // Обычный режим: таймер15мс ×480мс ≈32 кадра (заказчик: «минимум30, иначе дергано»).
-    // «Плавные» (галочка):60 кадров ≈900мс при том же таймере.
+    // FPS по требованию заказчика: обычный режим —30 кадров/с (кадр ~33мс),
+    // «Плавные анимации» —60 кадров/с (кадр ~16мс). Длительность:480/900мс.
     // Отсчёт по Stopwatch (а не по счётчику тиков) — длительность точная при джиттере.
-    private const int AnimMs = 480;       // обычный режим
-    private const int SmoothMs = 900;     // плавный режим (~60 кадров)
-    private const int TickMs = 15;        // кадр
+    private const int AnimMs = 480;       // обычный режим (30 FPS)
+    private const int SmoothMs = 900;     // плавный режим (60 FPS)
+    private const int Tick30 = 33;        // кадр при30 FPS
+    private const int Tick60 = 16;        // кадр при60 FPS
     private int _animMs = AnimMs;         // длительность текущей анимации
 
     private int _layer = 1;
@@ -100,7 +101,8 @@ public sealed class LayerOverlayForm : Form
         BackColor = Back;
 
         // сначала anim-таймер: лямбда hide-таймера обращается к _animTimer
-        _animTimer = new System.Windows.Forms.Timer { Interval = TickMs };
+        // (Interval задаётся в ShowLayer:30 или60 FPS в зависимости от «Плавных»)
+        _animTimer = new System.Windows.Forms.Timer { Interval = Tick30 };
         _animTimer.Tick += (_, _) =>
         {
             double p = Math.Min(1.0, _animClock.Elapsed.TotalMilliseconds / _animMs);
@@ -258,6 +260,7 @@ public sealed class LayerOverlayForm : Form
         _baseOpacity = Math.Clamp(opacityPercent, 5, 100) / 100.0;
         _animate = animate;
         _animMs = smooth ? SmoothMs : AnimMs;
+        _animTimer.Interval = smooth ? Tick60 : Tick30;   //60 или30 кадров в секунду
 
         _anchor = Math.Clamp(anchor, 0, 8);
         _offX = offX;

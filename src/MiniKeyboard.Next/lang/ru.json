@@ -83,6 +83,6 @@
   "Under the cursor": "Под курсором",
   "Layer": "Слой",
   "Animate layer changes": "Анимации смены слоя",
-  "Smooth animations (60 frames)": "Плавные анимации (60 кадров)",
+  "Smooth animations (60 frames)": "Плавные анимации (60 FPS)",
   "Overlay": "Оверлей"
 }

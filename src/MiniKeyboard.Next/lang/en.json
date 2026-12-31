@@ -83,6 +83,6 @@
   "Under the cursor": "Under the cursor",
   "Layer": "Layer",
   "Animate layer changes": "Animate layer changes",
-  "Smooth animations (60 frames)": "Smooth animations (60 frames)",
+  "Smooth animations (60 frames)": "Smooth animations (60 FPS)",
   "Overlay": "Overlay"
 }
