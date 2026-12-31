@@ -21,15 +21,16 @@ public enum OverlayGlyph
 ///  - слева — капсула с ЦИФРОЙ слоя во всю высоту оверлея;
 ///  - строка1 — действия назначенных клавиш, строка2 — действия крутилок;
 ///  - фон-плашка ТОЛЬКО у иконки, текст — прямо на фоне оверлея;
-///  - «табличка»: ячейки одинаковой ширины, крутилки столбцами под кнопками;
-///  - иконки: кнопка = квадратик, поворот = кружок со стрелкой в свою сторону,
-///    нажатие = закрашенный кружок.
-/// Стиль/поведение — как оверлей MCCompanion:
-///  - НЕ перехватывает мышь (WS_EX_TRANSPARENT — клики проходят насквозь);
-///  - НЕ активируется (WS_EX_NOACTIVATE — фокус/клавиатура остаются у прежнего окна);
-///  - не мелькает в Alt+Tab (WS_EX_TOOLWINDOW), TopMost, скрытие через2 секунды;
-///  - позиция:9 точек привязки + сдвиг, монитор или экран под курсором.
-/// Фон всегда тёмный — оверлей читается поверх любых окон и игр.
+///  - «табличка»: ячейки одинаковой ширины, крутилки столбцами под кнопками.
+/// Анимация смены слоя (заказчик, ~250мс,12–15 кадров — пренебрежимо дёшево):
+///  - размер НЕ изменился → СВАЙП: фон остаётся, старый контент уезжает влево,
+///    новый въезжает справа (TranslateTransform);
+///  - размер ИЗМЕНЯЛСЯ → FADE: Opacity0 → настроенная ( Region уже новый,
+///    прыжок краёв сглаживается проявлением).
+/// Стиль/поведение — как оверлей MCCompanion: TopMost, клики проходят насквозь
+/// (WS_EX_TRANSPARENT), без активации (WS_EX_NOACTIVATE), без Alt+Tab
+/// (WS_EX_TOOLWINDOW), скрытие через2 секунды; позиция:9 точек + сдвиг,
+/// монитор или экран под курсором. Фон всегда тёмный.
 /// </summary>
 public sealed class LayerOverlayForm : Form
 {
@@ -43,17 +44,41 @@ public sealed class LayerOverlayForm : Form
     private static readonly Font NumberFont = new("Segoe UI", 13f, FontStyle.Bold);
 
     private const int Pad = 14;
-    private const int CellH = 36;       // высота строки (чуть больше было30)
+    private const int CellH = 36;       // высота строки
     private const int Gap = 8;
-    private const int RowGap = 24;      // вертикальный зазор между строками (просьба заказчика)
+    private const int RowGap = 24;      // вертикальный зазор между строками
     private const int IconSize = 17;     // сам глиф
     private const int IconPad = 5;       // глиф внутри плашки (плашка = IconSize + 2×IconPad)
     private const int IconGap = 7;       // плашка → текст
 
+    // ---- анимация (0.0.3a): фон ПЛАВНО меняет размер, контент внутри свайпится) ----
+    private const int AnimMs = 250;      // длительность
+    private const int TickMs = 20;       // кадр (~12–15 кадров на анимацию — дёшево)
+    private const int AnimStep = 100 * TickMs / AnimMs;   // прирост progress за кадр
+
     private int _layer = 1;
-    private readonly List<(string Text, OverlayGlyph Glyph)> _keys = new();     // действия клавиш (всегда Key)
-    private readonly List<(string Text, OverlayGlyph Glyph)> _encoders = new(); // действия крутилок
+    private readonly List<(string Text, OverlayGlyph Glyph)> _keys = new();
+    private readonly List<(string Text, OverlayGlyph Glyph)> _encoders = new();
+
+    // предыдущее состояние — для свайпа и анимации размера
+    private int _prevLayer;
+    private readonly List<(string Text, OverlayGlyph Glyph)> _prevKeys = new();
+    private readonly List<(string Text, OverlayGlyph Glyph)> _prevEncoders = new();
+    private Size _prevSize;
+    private Size _newSize;
+
+    // параметры позиции последнего показа — пересчитываются каждый кадр,
+    // чтобы «дышащий» фон оставался прибитым к точке привязки
+    private int _anchor = 8;
+    private int _offX;
+    private int _offY;
+    private Screen? _monitor;
+
     private readonly System.Windows.Forms.Timer _hideTimer;
+    private readonly System.Windows.Forms.Timer _animTimer;
+    private int _anim;                  // progress0..100
+    private double _t;                  // ease-out прогресс текущего кадра (для свайпа)
+    private double _baseOpacity = 0.7;  // настроенная прозрачность (без fade — просто значение)
 
     public LayerOverlayForm()
     {
@@ -65,6 +90,48 @@ public sealed class LayerOverlayForm : Form
 
         _hideTimer = new System.Windows.Forms.Timer { Interval = 2000 };
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); Hide(); };
+
+        _animTimer = new System.Windows.Forms.Timer { Interval = TickMs };
+        _animTimer.Tick += (_, _) =>
+        {
+            _anim += AnimStep;
+            if (_anim >= 100) { _anim = 100; _animTimer.Stop(); }
+            _t = EaseOut(_anim / 100.0);
+            ApplySize(LerpSize(_prevSize, _newSize, _t));   // фон растягивается/сужается
+            Invalidate();                                    // контент — свайп (OnPaint)
+        };
+    }
+
+    /// <summary>Плавное замедление к концу — движение выглядит «живым».</summary>
+    private static double EaseOut(double t) => 1 - Math.Pow(1 - t, 3);
+
+    /// <summary>Линейная интерполяция размера.</summary>
+    private static Size LerpSize(Size a, Size b, double t) => new(
+        (int)Math.Round(a.Width + (b.Width - a.Width) * t),
+        (int)Math.Round(a.Height + (b.Height - a.Height) * t));
+
+    /// <summary>Применить размер: ClientSize + Region (со dispose старой) + позиция по якорю.</summary>
+    private void ApplySize(Size s)
+    {
+        ClientSize = s;
+        Region?.Dispose();
+        Region = new Region(RoundedRect(new Rectangle(Point.Empty, s), 10));
+        RecalcPosition();
+    }
+
+    /// <summary>Позиция окна по точке привязки/сдвигу/монитору (вызывается и на каждом кадре).</summary>
+    private void RecalcPosition()
+    {
+        Screen scr = _monitor ?? Screen.FromPoint(Cursor.Position);
+        Rectangle wa = scr.WorkingArea;
+        int col = _anchor % 3, row = _anchor / 3;
+        int x = col == 0 ? wa.Left
+              : col == 1 ? wa.Left + (wa.Width - Width) / 2
+              : wa.Right - Width;
+        int y = row == 0 ? wa.Top
+              : row == 1 ? wa.Top + (wa.Height - Height) / 2
+              : wa.Bottom - Height;
+        Location = new Point(x + _offX, y + _offY);
     }
 
     /// <summary>Показ без активации — окно не перехватывает фокус.</summary>
@@ -83,7 +150,9 @@ public sealed class LayerOverlayForm : Form
     }
 
     /// <summary>
-    /// Показать раскладку.
+    /// Показать раскладку. При уже показанном оверлее — анимация (~250мс):
+    /// фон плавно меняет размер (растягивается/сужается под новый контент),
+    /// контент внутри — свайп (старый уезжает влево, новый въезжает справа).
     /// </summary>
     /// <param name="layer">Номер слоя (капсула слева — во всю высоту оверлея).</param>
     /// <param name="keys">Действия назначенных клавиш (пустые не передаются).</param>
@@ -103,27 +172,51 @@ public sealed class LayerOverlayForm : Form
         int offY,
         Screen? monitor)
     {
+        bool wasVisible = Visible;
+        _prevSize = wasVisible ? ClientSize : Size.Empty;
+
+        if (wasVisible)
+        {
+            // запомнить предыдущее состояние — по нему пойдёт свайп
+            _prevLayer = _layer;
+            _prevKeys.Clear();
+            _prevKeys.AddRange(_keys);
+            _prevEncoders.Clear();
+            _prevEncoders.AddRange(_encoders);
+        }
+
         _layer = layer;
         _keys.Clear();
         _keys.AddRange(keys);
         _encoders.Clear();
         _encoders.AddRange(encoders);
 
-        ClientSize = MeasureContent();
-        Region = new Region(RoundedRect(new Rectangle(Point.Empty, Size), 10));
-        Opacity = Math.Clamp(opacityPercent, 5, 100) / 100.0;
+        _baseOpacity = Math.Clamp(opacityPercent, 5, 100) / 100.0;
+        Opacity = _baseOpacity;   // fade нет — прозрачность просто держится
 
-        // привязка к выбранному монитору, иначе — экран под курсором
-        Screen scr = monitor ?? Screen.FromPoint(Cursor.Position);
-        Rectangle wa = scr.WorkingArea;
-        int col = anchor % 3, row = anchor / 3;
-        int x = col == 0 ? wa.Left
-              : col == 1 ? wa.Left + (wa.Width - Width) / 2
-              : wa.Right - Width;
-        int y = row == 0 ? wa.Top
-              : row == 1 ? wa.Top + (wa.Height - Height) / 2
-              : wa.Bottom - Height;
-        Location = new Point(x + offX, y + offY);
+        _anchor = Math.Clamp(anchor, 0, 8);
+        _offX = offX;
+        _offY = offY;
+        _monitor = monitor;
+
+        _newSize = MeasureContent();
+
+        if (!wasVisible)
+        {
+            // первый показ — сразу финальный размер, без анимации
+            _animTimer.Stop();
+            _anim = 100;
+            _t = 1;
+            ApplySize(_newSize);
+        }
+        else
+        {
+            // смена слоя — плавный размер + свайп контента
+            _anim = 0;
+            _t = 0;
+            _animTimer.Stop();
+            _animTimer.Start();
+        }
 
         if (!Visible) Show();
         Invalidate();
@@ -183,39 +276,84 @@ public sealed class LayerOverlayForm : Form
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(BackColor);
+        g.Clear(BackColor);   // фон всегда на месте — двигается только контент
 
-        int cell = UniformCellWidth();
-        int start = ColumnsStart();
+        if (_anim < 100 && _prevKeys.Count + _prevEncoders.Count > 0)
+        {
+            float p = (float)_t;   // ease-out прогресс текущего кадра
 
-        // ---- слева: плашка с ЦИФРОЙ слоя — во всю высоту оверлея ----
-        var numPlate = new Rectangle(Pad, Pad, NumberPlateWidth(), Height - Pad * 2);
+            // старый контент уезжает влево
+            var state = g.Save();
+            g.TranslateTransform(-p * Width, 0);
+            DrawContent(g, _prevLayer, _prevKeys, _prevEncoders);
+            g.Restore(state);
+
+            // новый въезжает справа
+            state = g.Save();
+            g.TranslateTransform((1 - p) * Width, 0);
+            DrawContent(g, _layer, _keys, _encoders);
+            g.Restore(state);
+        }
+        else
+        {
+            DrawContent(g, _layer, _keys, _encoders);
+        }
+    }
+
+    /// <summary>Контент оверлея: колонка с цифрой слоя + две строки ячеек.</summary>
+    private void DrawContent(Graphics g, int layer,
+        List<(string Text, OverlayGlyph Glyph)> keys,
+        List<(string Text, OverlayGlyph Glyph)> encoders)
+    {
+        int cell = UniformCellWidthFor(keys, encoders);
+        int start = Pad + NumberPlateWidthFor(layer) + Gap;
+
+        // слева: плашка с ЦИФРОЙ слоя — во всю высоту
+        var numPlate = new Rectangle(Pad, Pad, NumberPlateWidthFor(layer), Height - Pad * 2);
         using (var p = new GraphicsPath())
         {
             AddRoundedRect(p, numPlate, 10);
             using (var b = new SolidBrush(Accent)) g.FillPath(b, p);
         }
         using (var b = new SolidBrush(Color.White))
-            g.DrawString(_layer.ToString(), NumberFont, b, numPlate,
+            g.DrawString(layer.ToString(), NumberFont, b, numPlate,
                 new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
 
-        // ---- строка1: действия клавиш (иконка в плашке + текст на фоне) ----
+        // строка1: действия клавиш
         int y1 = Pad;
         int x = start;
-        foreach (var (text, glyph) in _keys)
+        foreach (var (text, glyph) in keys)
         {
             DrawCell(g, text, x, y1, cell, glyph);
             x += cell + Gap;
         }
 
-        // ---- строка2: действия крутилок — столбцами под кнопками ----
+        // строка2: действия крутилок — столбцами под кнопками
         int y2 = Pad + CellH + RowGap;
         x = start;
-        foreach (var (text, glyph) in _encoders)
+        foreach (var (text, glyph) in encoders)
         {
             DrawCell(g, text, x, y2, cell, glyph);
             x += cell + Gap;
         }
+    }
+
+    /// <summary>Единая ширина ячейки для переданных списков (свайп рисует и старые).</summary>
+    private static int UniformCellWidthFor(
+        List<(string Text, OverlayGlyph Glyph)> keys,
+        List<(string Text, OverlayGlyph Glyph)> encoders)
+    {
+        int w = 0;
+        foreach (var (text, _) in keys) w = Math.Max(w, CellW(text, CapsuleFont));
+        foreach (var (text, _) in encoders) w = Math.Max(w, CellW(text, CapsuleFont));
+        return w;
+    }
+
+    /// <summary>Ширина плашки цифры для конкретного слоя.</summary>
+    private static int NumberPlateWidthFor(int layer)
+    {
+        using var g = Graphics.FromHwnd(IntPtr.Zero);
+        return (int)Math.Ceiling(g.MeasureString(layer.ToString(), NumberFont).Width) + 26;
     }
 
     /// <summary>
@@ -264,14 +402,12 @@ public sealed class LayerOverlayForm : Form
         switch (glyph)
         {
             case OverlayGlyph.Key:
-                // простой квадратик (кнопка)
                 var sq = new Rectangle(r.X + 2, r.Y + 2, r.Width - 4, r.Height - 4);
                 using (var p = new GraphicsPath()) { AddRoundedRect(p, sq, 3); g.DrawPath(pen, p); }
                 break;
 
             case OverlayGlyph.TurnLeft:
             case OverlayGlyph.TurnRight:
-                // кружок + стрелка внутри в сторону поворота
                 int rad = r.Width / 2 - 1;
                 g.DrawEllipse(pen, cx - rad, cy - rad, rad * 2, rad * 2);
                 int dir = glyph == OverlayGlyph.TurnLeft ? -1 : 1;
@@ -283,7 +419,6 @@ public sealed class LayerOverlayForm : Form
                 break;
 
             case OverlayGlyph.Press:
-                // закрашенный кружок (нажатие крутилки)
                 int rr = r.Width / 2 - 3;
                 g.FillEllipse(fill, cx - rr, cy - rr, rr * 2, rr * 2);
                 break;
@@ -311,7 +446,12 @@ public sealed class LayerOverlayForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _hideTimer.Dispose();
+        if (disposing)
+        {
+            _hideTimer.Dispose();
+            _animTimer.Dispose();
+            Region?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

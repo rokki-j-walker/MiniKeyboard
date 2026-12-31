@@ -20,7 +20,7 @@
 
 #define AppGuid "6E7A1B4C-9D23-4F8A-B51E-0C4D2F9A7E11"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.0.2"
+  #define MyAppVersion "0.0.3a"
 #endif
 #define MyAppName "MiniKeyboard"
 #define MyAppExeName "MiniKeyboard.Next.exe"

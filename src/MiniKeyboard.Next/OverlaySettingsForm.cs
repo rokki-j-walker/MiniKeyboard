@@ -303,12 +303,29 @@ public sealed class OverlaySettingsForm : ThemedDialog
         _testBtn.Click += (_, _) => ShowTest();
     }
 
-    /// <summary>Показать тестовый оверлей текущими настройками.</summary>
+    /// <summary>
+    /// Показать тестовый оверлей текущими настройками. Два показа подряд
+    /// (через350мс) — видна анимация смены: свайп при одинаковом размере.
+    /// </summary>
     private void ShowTest()
     {
         _testOverlay ??= new LayerOverlayForm();
-        _testOverlay.ShowLayer(
-            2,
+        ShowTestState(2);
+        var t = new System.Windows.Forms.Timer { Interval = 350 };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            t.Dispose();
+            if (_testOverlay is { IsDisposed: false }) ShowTestState(3);
+        };
+        t.Start();
+    }
+
+    /// <summary>Одно состояние теста (тексты одни и те же — размер не меняется, идёт свайп).</summary>
+    private void ShowTestState(int layer)
+    {
+        _testOverlay!.ShowLayer(
+            layer,
             new (string, OverlayGlyph)[]
             {
                 (LangService.T("Prev"), OverlayGlyph.Key),
