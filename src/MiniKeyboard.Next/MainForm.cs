@@ -1366,7 +1366,6 @@ public class MainForm : Form
             enc,
             SettingsService.OverlayOpacity,
             SettingsService.OverlayAnimate,
-            SettingsService.OverlaySmooth,
             SettingsService.OverlayAnchor,
             SettingsService.OverlayOffX,
             SettingsService.OverlayOffY,

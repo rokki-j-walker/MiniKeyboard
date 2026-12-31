@@ -52,14 +52,11 @@ public sealed class LayerOverlayForm : Form
     private const int IconGap = 7;       // плашка → текст
 
     // ---- анимация (0.0.3a): фон ПЛАВНО меняет размер, контент внутри свайпится) ----
-    // FPS по требованию заказчика: обычный режим —30 кадров/с (кадр ~33мс),
-    // «Плавные анимации» —60 кадров/с (кадр ~16мс). Длительность:480/900мс.
-    // Отсчёт по Stopwatch (а не по счётчику тиков) — длительность точная при джиттере.
-    private const int AnimMs = 480;       // обычный режим (30 FPS)
-    private const int SmoothMs = 900;     // плавный режим (60 FPS)
-    private const int Tick30 = 33;        // кадр при30 FPS
-    private const int Tick60 = 16;        // кадр при60 FPS
-    private int _animMs = AnimMs;         // длительность текущей анимации
+    // Один переключатель (просьба заказчика): ВКЛ — анимации60 FPS (кадр16мс,
+    // длительность900мс — как бывшие «плавные», видно отлично); ВЫКЛ — всё мгновенно.
+    // Отсчёт по Stopwatch — длительность точная при джиттере таймера.
+    private const int AnimMs = 900;       // длительность при включённых анимациях
+    private const int TickMs = 16;        // кадр —60 FPS
 
     private int _layer = 1;
     private readonly List<(string Text, OverlayGlyph Glyph)> _keys = new();
@@ -101,11 +98,10 @@ public sealed class LayerOverlayForm : Form
         BackColor = Back;
 
         // сначала anim-таймер: лямбда hide-таймера обращается к _animTimer
-        // (Interval задаётся в ShowLayer:30 или60 FPS в зависимости от «Плавных»)
-        _animTimer = new System.Windows.Forms.Timer { Interval = Tick30 };
+        _animTimer = new System.Windows.Forms.Timer { Interval = TickMs };   //60 FPS
         _animTimer.Tick += (_, _) =>
         {
-            double p = Math.Min(1.0, _animClock.Elapsed.TotalMilliseconds / _animMs);
+            double p = Math.Min(1.0, _animClock.Elapsed.TotalMilliseconds / AnimMs);
             switch (_mode)
             {
                 case AnimMode.Swipe:
@@ -217,8 +213,7 @@ public sealed class LayerOverlayForm : Form
     /// <param name="keys">Действия назначенных клавиш (пустые не передаются).</param>
     /// <param name="encoders">Действия крутилок (только действие).</param>
     /// <param name="opacityPercent">Прозрачность10..95 (%).</param>
-    /// <param name="animate">Анимация смены слоя (галочка в настройках); false — мгновенно.</param>
-    /// <param name="smooth">Плавная анимация —60 кадров (~900мс).</param>
+    /// <param name="animate">Анимации (галочка в настройках): true —60 FPS, false — всё мгновенно.</param>
     /// <param name="anchor">Точка привязки0..8: col = anchor%3, row = anchor/3.</param>
     /// <param name="offX">Сдвиг по X, px.</param>
     /// <param name="offY">Сдвиг по Y, px.</param>
@@ -229,7 +224,6 @@ public sealed class LayerOverlayForm : Form
         IReadOnlyList<(string Text, OverlayGlyph Glyph)> encoders,
         int opacityPercent,
         bool animate,
-        bool smooth,
         int anchor,
         int offX,
         int offY,
@@ -259,8 +253,6 @@ public sealed class LayerOverlayForm : Form
 
         _baseOpacity = Math.Clamp(opacityPercent, 5, 100) / 100.0;
         _animate = animate;
-        _animMs = smooth ? SmoothMs : AnimMs;
-        _animTimer.Interval = smooth ? Tick60 : Tick30;   //60 или30 кадров в секунду
 
         _anchor = Math.Clamp(anchor, 0, 8);
         _offX = offX;

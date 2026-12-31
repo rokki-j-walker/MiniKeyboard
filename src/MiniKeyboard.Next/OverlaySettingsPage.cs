@@ -12,8 +12,7 @@ namespace MiniKeyboard.Next;
 public sealed class OverlaySettingsPage : UserControl
 {
     private readonly CheckBox _on;
-    private readonly CheckBox _animateCheck;   // вкл/выкл анимации смены слоя
-    private readonly CheckBox _smoothCheck;    // «плавные» —60 кадров
+    private readonly CheckBox _animateCheck;   // вкл/выкл анимации (60 FPS / мгновенно)
     private readonly Label _opacityLabel;
     private readonly ThemeTrackBar _opacityTrack;
     private readonly Label _opacityValue;
@@ -50,12 +49,6 @@ public sealed class OverlaySettingsPage : UserControl
         {
             AutoSize = true,
             Location = new Point(16, 38),
-            Text = "",
-        };
-        _smoothCheck = new CheckBox
-        {
-            AutoSize = true,
-            Location = new Point(16, 68),
             Text = "",
         };
 
@@ -167,7 +160,7 @@ public sealed class OverlaySettingsPage : UserControl
             _monitorLabel, _monitorCombo, _testBtn,
         };
 
-        foreach (Control c in new Control[] { _on, _animateCheck, _smoothCheck, _opacityLabel, _opacityTrack, _opacityValue,
+        foreach (Control c in new Control[] { _on, _animateCheck, _opacityLabel, _opacityTrack, _opacityValue,
             _anchorLabel, _offYTrack, _picker, _offXTrack, _offXLabel, _offX, _offY, _pxLabel,
             _monitorLabel, _monitorCombo, _testBtn })
             Controls.Add(c);
@@ -224,12 +217,6 @@ public sealed class OverlaySettingsPage : UserControl
             SettingsService.OverlayAnimate = _animateCheck.Checked;
             SettingsService.Save();
             UpdateEnabled();
-        };
-        _smoothCheck.CheckedChanged += (_, _) =>
-        {
-            if (_loading) return;
-            SettingsService.OverlaySmooth = _smoothCheck.Checked;
-            SettingsService.Save();
         };
 
         _opacityTrack.Scroll += () =>
@@ -329,7 +316,6 @@ public sealed class OverlaySettingsPage : UserControl
             },
             SettingsService.OverlayOpacity,
             SettingsService.OverlayAnimate,
-            SettingsService.OverlaySmooth,
             SettingsService.OverlayAnchor,
             SettingsService.OverlayOffX,
             SettingsService.OverlayOffY,
@@ -343,7 +329,6 @@ public sealed class OverlaySettingsPage : UserControl
         _loading = true;
         _on.Checked = SettingsService.LayerOverlayOn;
         _animateCheck.Checked = SettingsService.OverlayAnimate;
-        _smoothCheck.Checked = SettingsService.OverlaySmooth;
         _opacityTrack.Value = Math.Clamp(SettingsService.OverlayOpacity, 10, 95);
         _opacityValue.Text = $"{_opacityTrack.Value}%";
         _picker.Anchor = Math.Clamp(SettingsService.OverlayAnchor, 0, 8);
@@ -365,11 +350,10 @@ public sealed class OverlaySettingsPage : UserControl
         UpdateEnabled();
     }
 
-    /// <summary>Оверлей выключен — остальные настройки недоступны; анимации выключены — «плавные» недоступны.</summary>
+    /// <summary>Оверлей выключен — остальные настройки недоступны.</summary>
     private void UpdateEnabled()
     {
         foreach (Control c in _dependent) c.Enabled = _on.Checked;
-        _smoothCheck.Enabled = _on.Checked && _animateCheck.Checked;
     }
 
     /// <summary>Перекрасить элементы в цвета текущей темы (вызывается из окна настроек).</summary>
@@ -404,7 +388,6 @@ public sealed class OverlaySettingsPage : UserControl
         _loading = true;
         _on.Text = LangService.T("Show layer overlay");
         _animateCheck.Text = LangService.T("Animate layer changes");
-        _smoothCheck.Text = LangService.T("Smooth animations (60 frames)");
         _opacityLabel.Text = LangService.T("Opacity:");
         _anchorLabel.Text = LangService.T("Position (click on screen):");
         _offXLabel.Text = LangService.T("Offset X / Y:");
