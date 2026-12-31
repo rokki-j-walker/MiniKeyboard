@@ -15,12 +15,12 @@ public sealed class OverlaySettingsPage : UserControl
     private readonly CheckBox _animateCheck;   // вкл/выкл анимации смены слоя
     private readonly CheckBox _smoothCheck;    // «плавные» —60 кадров
     private readonly Label _opacityLabel;
-    private readonly TrackBar _opacityTrack;
+    private readonly ThemeTrackBar _opacityTrack;
     private readonly Label _opacityValue;
     private readonly Label _anchorLabel;
-    private readonly TrackBar _offYTrack;
+    private readonly ThemeTrackBar _offYTrack;
     private readonly PositionPicker _picker;
-    private readonly TrackBar _offXTrack;
+    private readonly ThemeTrackBar _offXTrack;
     private readonly Label _offXLabel;
     private readonly NumericUpDown _offX;
     private readonly NumericUpDown _offY;
@@ -65,15 +65,12 @@ public sealed class OverlaySettingsPage : UserControl
             Size = new Size(130, 23),
             TextAlign = ContentAlignment.MiddleLeft,
         };
-        _opacityTrack = new TrackBar
+        _opacityTrack = new ThemeTrackBar
         {
             Location = new Point(150, 98),
-            Size = new Size(240, 56),   // нативный минимум толщины TrackBar (~56 по DPI)
+            Size = new Size(240, 56),
             Minimum = 10,
             Maximum = 95,
-            TickFrequency = 10,
-            LargeChange = 10,
-            SmallChange = 5,
         };
         _opacityValue = new Label
         {
@@ -89,7 +86,7 @@ public sealed class OverlaySettingsPage : UserControl
             TextAlign = ContentAlignment.MiddleLeft,
         };
 
-        _offYTrack = new TrackBar
+        _offYTrack = new ThemeTrackBar
         {
             // вертикальный: вверх = оверлей вверх (Value = -OffY: у вертикального
             // ползунка минимум снизу, а положительный OffY — это вниз)
@@ -98,9 +95,6 @@ public sealed class OverlaySettingsPage : UserControl
             Orientation = Orientation.Vertical,
             Minimum = -500,
             Maximum = 500,
-            TickFrequency = 100,
-            LargeChange = 50,
-            SmallChange = 10,
         };
 
         _picker = new PositionPicker
@@ -109,15 +103,12 @@ public sealed class OverlaySettingsPage : UserControl
             Size = new Size(380, 214),
         };
 
-        _offXTrack = new TrackBar
+        _offXTrack = new ThemeTrackBar
         {
             Location = new Point(80, 408),
             Size = new Size(380, 56),
             Minimum = -500,
             Maximum = 500,
-            TickFrequency = 100,
-            LargeChange = 50,
-            SmallChange = 10,
         };
 
         _offXLabel = new Label
@@ -241,7 +232,7 @@ public sealed class OverlaySettingsPage : UserControl
             SettingsService.Save();
         };
 
-        _opacityTrack.Scroll += (_, _) =>
+        _opacityTrack.Scroll += () =>
         {
             if (_loading) return;
             SettingsService.OverlayOpacity = _opacityTrack.Value;
@@ -256,7 +247,7 @@ public sealed class OverlaySettingsPage : UserControl
             SettingsService.Save();
         };
 
-        _offXTrack.Scroll += (_, _) =>
+        _offXTrack.Scroll += () =>
         {
             if (_loading) return;
             SettingsService.OverlayOffX = _offXTrack.Value;
@@ -264,7 +255,7 @@ public sealed class OverlaySettingsPage : UserControl
             if ((int)_offX.Value != _offXTrack.Value) _offX.Value = _offXTrack.Value;
             SettingsService.Save();
         };
-        _offYTrack.Scroll += (_, _) =>
+        _offYTrack.Scroll += () =>
         {
             if (_loading) return;
             SettingsService.OverlayOffY = -_offYTrack.Value;   // вверх по ползунку = отрицательный OffY
@@ -386,6 +377,25 @@ public sealed class OverlaySettingsPage : UserControl
     {
         ThemeService.StyleFlat(_testBtn, ThemeService.KeyIdle);
         ThemeService.StyleCombo(_monitorCombo);
+
+        // фон полосок — в цвет окна темы (иначе системный светлый)
+        foreach (var t in new[] { _opacityTrack, _offXTrack, _offYTrack })
+            t.BackColor = ThemeService.WindowBg;
+
+        // числовые поля — в цвета ввода текущей темы
+        foreach (var n in new[] { _offX, _offY })
+        {
+            n.BackColor = ThemeService.InputBg;
+            n.ForeColor = ThemeService.Text;
+        }
+
+        // эскиз позиции — цвета текущей темы (в светлой — светлый, в тёмной — тёмный)
+        _picker.ScreenBack = ThemeService.WindowBg;
+        _picker.ScreenBorder = ThemeService.Outline;
+        _picker.ZoneBack = ThemeService.KeyIdle;
+        _picker.Accent = ThemeService.Accent;
+        _picker.BackColor = ThemeService.WindowBg;
+        _picker.Invalidate();
     }
 
     /// <summary>Обновить подписи (вызывается при смене языка).</summary>
